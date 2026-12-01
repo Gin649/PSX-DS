@@ -40,7 +40,7 @@ Changes made here are for the game you're playing; Settings in the game list set
 
 ## The second screen
 
-Games with second-screen support show their own map or menu there, brought up to date every second from a hidden copy of the game (your game isn't paused or touched), and the game's own HUD (health bars, counters) moved off the game screen. Each game's setup is built into PSX-DS (see [[Supported games]]).
+Games with second-screen support show their own map or menu there, brought up to date every second from a hidden copy of the game (your game isn't paused or touched), and the game's own HUD (health bars, counters), live. Each game's setup is built into PSX-DS (see [[Supported games]]).
 
 ## Game stats
 
