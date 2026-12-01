@@ -11,6 +11,8 @@
 # PSXDS_KEY_ALIAS, PSXDS_KEY_PASSWORD; without them the APK is debug-signed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# the built-in second screens (screens/*.txt) into src/screens_data.c
+python3 tools/embed_screens.py
 ROOT="$PWD"
 DEPS="$ROOT/deps"
 mkdir -p "$DEPS"

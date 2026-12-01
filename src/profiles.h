@@ -5,6 +5,8 @@
 #include "emu.h"
 #include "logo_masks.h"
 
+#include <stdio.h>
+
 /* Behind the logo on the second screen, and around what a game shows
  * there that doesn't fill it (GEN-1): dark grey, so the PS1 screen's
  * 240x160 shows against the black around it (ABGR8888) */
@@ -835,6 +837,10 @@ void profile_user_dir(const char* dir);
 bool profile_user_save(const char* gameCode, const MacroStep* steps, int n, int wait);
 bool profile_user_remove(const char* gameCode);
 bool profile_user_has(const char* gameCode);
+/* the game's file <disc ID><suffix> (".txt", "-hud.txt"): the player's, else
+ * the one built into PSX-DS (screens/ in the source); NULL if neither */
+FILE* profile_user_open(const char* gameCode, const char* suffix);
+bool profile_builtin_has(const char* gameCode, const char* suffix);
 /* a file of the game's in that folder: <dir>/<disc ID><suffix> */
 void profile_user_file(const char* gameCode, const char* suffix, char* out, size_t n);
 /* Applies p's romPatch list (all of it, or nothing if any part doesn't

@@ -140,10 +140,31 @@ static void user_path(const char* code, char* out, size_t n) {
 	snprintf(out, n, "%s/%s.txt", userDir, code);
 }
 
-static MapProfile* user_read(const char* code) {
+/* the built-in ones (screens/ in the source, src/screens_data.c) */
+extern const char* const screensData[];
+static const char* builtin_text(const char* code, const char* suffix) {
+	char name[GAME_CODE_LEN + 16];
+	snprintf(name, sizeof(name), "%s%s", code, suffix);
+	for (int i = 0; screensData[i]; i += 2)
+		if (!strcmp(screensData[i], name)) return screensData[i + 1];
+	return NULL;
+}
+
+bool profile_builtin_has(const char* code, const char* suffix) {
+	return builtin_text(code, suffix) != NULL;
+}
+
+FILE* profile_user_open(const char* code, const char* suffix) {
 	char path[1100];
-	user_path(code, path, sizeof(path));
-	FILE* f = fopen(path, "r");
+	snprintf(path, sizeof(path), "%s/%s%s", userDir, code, suffix);
+	FILE* f = userDir[0] ? fopen(path, "r") : NULL;
+	if (f) return f;
+	const char* t = builtin_text(code, suffix);
+	return t ? fmemopen((void*) t, strlen(t), "r") : NULL;
+}
+
+static MapProfile* user_read(const char* code) {
+	FILE* f = profile_user_open(code, ".txt");
 	if (!f) return NULL;
 	MapProfile* p = calloc(1, sizeof(*p));
 	char line[1024];

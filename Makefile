@@ -51,9 +51,13 @@ WEBP_DIR   := third_party/libwebp
 WEBP_SRC   := $(wildcard $(WEBP_DIR)/src/dec/*.c $(WEBP_DIR)/src/dsp/*.c $(WEBP_DIR)/src/utils/*.c)
 WEBP_OBJ   := $(patsubst $(WEBP_DIR)/src/%.c,$(OUT)/libwebp/%.o,$(WEBP_SRC))
 
-APP_SRC    := src/main.c src/config.c src/i18n.c src/i18n_data.c src/font.c src/ui.c src/library.c src/mapper.c src/hotkeys.c src/game.c src/paths.c src/image.c src/brand_data.c src/bezel.c src/bezel_logo.c src/logo.c src/cheats.c src/textfont.c src/fonts_data.c src/ra.c src/http.c src/sha256.c src/update.c src/unzip.c src/clocks.c src/stats.c src/stats_data.c $(CORE_SRC)
+APP_SRC    := src/main.c src/config.c src/i18n.c src/i18n_data.c src/font.c src/ui.c src/library.c src/mapper.c src/hotkeys.c src/game.c src/paths.c src/image.c src/brand_data.c src/bezel.c src/bezel_logo.c src/logo.c src/cheats.c src/textfont.c src/fonts_data.c src/ra.c src/http.c src/sha256.c src/update.c src/unzip.c src/clocks.c src/stats.c src/stats_data.c src/screens_data.c $(CORE_SRC)
 
 all: $(OUT)/psx-ds
+
+# the built-in second screens (screens/*.txt) in the app
+src/screens_data.c: tools/embed_screens.py $(wildcard screens/*.txt)
+	python3 tools/embed_screens.py
 
 $(OUT)/psx-ds: $(APP_SRC) src/*.h VERSION $(RC_OBJ) $(WEBP_OBJ) $(CHDR_LIBS)
 	@mkdir -p $(OUT)

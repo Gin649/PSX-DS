@@ -46,6 +46,7 @@ static void rec_add(uint32_t keys); /* (recording a second screen: below) */
 #define HUD_PIECES 4
 static SDL_Rect hudBox[HUD_PIECES];
 static int nHudBox;
+static int hudPlace; /* the file's place: 1 under the map, 2 over it, 0 not said */
 static bool hud_save(const char* code);
 #endif
 
@@ -7452,12 +7453,17 @@ static int nStats;
  * Kept in screens/<disc ID>-hud.txt: "hud = x,y,w,h ..." (game pixels). */
 static void hud_load(const char* code) {
 	nHudBox = 0;
-	char path[1100];
-	profile_user_file(code, "-hud.txt", path, sizeof(path));
-	FILE* f = fopen(path, "r");
+	hudPlace = 0;
+	FILE* f = profile_user_open(code, "-hud.txt");
 	if (!f) return;
 	char line[512];
 	while (fgets(line, sizeof(line), f)) {
+		if (!strncmp(line, "place", 5) && strchr(line, '=')) {
+			const char* v = strchr(line, '=') + 1;
+			while (*v == ' ') ++v;
+			hudPlace = !strncmp(v, "under", 5) ? 1 : !strncmp(v, "over", 4) ? 2 : 0;
+			continue;
+		}
 		if (strncmp(line, "hud", 3) || !strchr(line, '=')) continue;
 		char* q = strchr(line, '=') + 1;
 		int x, y, w, h, used;
@@ -7479,7 +7485,8 @@ static bool hud_save(const char* code) {
 	if (!f) return false;
 	fprintf(f, "# PSX-DS: the HUD pieces of %s shown on the second screen (x,y,w,h in the game's 640x480 picture)\nhud =", code);
 	for (int i = 0; i < nHudBox; ++i) fprintf(f, " %d,%d,%d,%d", hudBox[i].x, hudBox[i].y, hudBox[i].w, hudBox[i].h);
-	fprintf(f, "\n");
+	fprintf(f, "\nplace = %s\n", cfg->stats == 2 ? "over" : "under");
+	hudPlace = cfg->stats == 2 ? 2 : 1;
 	return fclose(f) == 0;
 }
 
@@ -7487,7 +7494,10 @@ static void draw_hud_pieces(int s) {
 	SDL_Rect r = screens[s].rect;
 	SDL_Rect img = ui_image_rect(s, SCREEN_W, SCREEN_H, cfg->mapScale);
 	float k = (float) img.w / SCREEN_W;
-	if (cfg->stats == 1) {
+	/* where: the player's Game stats for this game, else the file's place */
+	const Setting* st = config_setting("stats");
+	int place = hudPlace && st && !game_has(st) ? hudPlace : cfg->stats;
+	if (place == 1) {
 		/* in a row under the picture, as big as the picture's scale lets them be */
 		int edge = overlay_on(s) ? (int) (ui_px(s) * 8) : 0; /* (the bezel round the picture) */
 		int below = r.h - (img.y + img.h) - edge, totalW = 0, maxH = 0;
@@ -7686,11 +7696,12 @@ static void rec_finish(void) {
 
 static void rec_forget(void) {
 	if (!profile_user_has(emu.gameCode) || !profile_user_remove(emu.gameCode)) {
-		snprintf(menuNote, sizeof(menuNote), "%s", tr("Nothing recorded for this game"));
+		snprintf(menuNote, sizeof(menuNote), "%s", profile_builtin_has(emu.gameCode, ".txt") ? tr("This game's screen is built into PSX-DS: record your own to replace it")
+		                                                                                     : tr("Nothing recorded for this game"));
 		return;
 	}
 	ss_switch(romPath, emu.gameCode);
-	snprintf(menuNote, sizeof(menuNote), "%s", tr("The recorded screen is gone"));
+	snprintf(menuNote, sizeof(menuNote), "%s", profile_builtin_has(emu.gameCode, ".txt") ? tr("Back to PSX-DS's built-in screen for this game") : tr("The recorded screen is gone"));
 }
 
 static void open_menu(void) {
