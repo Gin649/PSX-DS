@@ -7,6 +7,7 @@ extern void web_sleep(unsigned ms) __attribute__((import_module("env"), import_n
 #include "android.h"
 #include "brand.h"
 #include "emu.h"
+#include "stats.h"
 #include "mapcap.h"
 #include "hotkeys.h"
 #include "paths.h"
@@ -7331,6 +7332,37 @@ static void make_combat_canvas(void) {
 	combatPx = px; /* (hud.logoUnder) */
 }
 
+/* ---- the game's stats on the second screen (Game stats: stats.c), read
+ * from the game's memory as it plays: under the map picture where there's
+ * room (Under the map), else over its bottom edge */
+static Stat stats[STATS_MAX];
+static int nStats;
+
+static void draw_stats(int s) {
+	if (!nStats || !cfg->stats) return;
+	char text[200] = "";
+	size_t o = 0;
+	for (int i = 0; i < nStats && o < sizeof(text) - 40; ++i) {
+		uint32_t a = stats[i].addr | 0x80000000u;
+		uint32_t v = stats[i].bytes == 1 ? emu_read8(&emu, a) : stats[i].bytes == 2 ? emu_read16(&emu, a) : emu_read32(&emu, a);
+		o += (size_t) snprintf(text + o, sizeof(text) - o, "%s%s %u", i ? "     " : "", tr(stats[i].label), v);
+	}
+	SDL_Rect r = screens[s].rect;
+	SDL_Rect img = ui_image_rect(s, SCREEN_W, SCREEN_H, cfg->mapScale);
+	float px = ui_px(s);
+	int cap = px * 5, h = cap * 2 + (int) (px * 2);
+	while (cap > px * 3 && ui_font_width(TF_BOLD, cap, text) > img.w - cap * 2) --cap;
+	int below = r.h - (img.y + img.h);
+	SDL_Rect box;
+	if (cfg->stats == 1 && below >= h) {
+		box = (SDL_Rect) { img.x, img.y + img.h + (below - h) / 2, img.w, h };
+	} else {
+		box = (SDL_Rect) { img.x, img.y + img.h - h, img.w, h };
+		ui_fill(s, box, (SDL_Color) { 0, 0, 0, 170 });
+	}
+	ui_font_text(s, TF_BOLD, box.x + box.w / 2, box.y + box.h / 2, cap, text, C_TEXT, 0);
+}
+
 static void draw_game(void) {
 	bool mapOn = (mc || logoOnly) && cfg->map; /* logo-only games: the logo stands in for the map */
 	for (int s = 0; s < nScreens; ++s) {
@@ -7338,8 +7370,9 @@ static void draw_game(void) {
 		SDL_Rect r = screens[s].rect;
 		if (showGame) {
 			if (nScreens == 2 && !mapOn && s != game_screen()) {
-				/* no map: the other screen black, in its bezel if it has one */
+				/* no map: the other screen black, in its bezel if it has one (and the stats) */
 				if (overlay_on(s)) draw_overlay(s, 1);
+				draw_stats(s);
 				continue;
 			}
 			ui_image_pixels(s, gameTex, SCREEN_W, SCREEN_H, cfg->scale, SHADER_ON);
@@ -7403,6 +7436,7 @@ static void draw_game(void) {
 		if (!hudShown && mapShownIdx >= 0 && mapInactive && !logoForced) {
 			ui_dim(s, 120);
 		}
+		draw_stats(s);
 	}
 	draw_osd();
 }
@@ -7831,6 +7865,8 @@ static void take_screenshot(void) {
  * or for a compilation the game running in it: subCode): the map capture,
  * the HUD split, the fights' picture. */
 static void ss_setup(const char* rom, const char* code) {
+	nStats = stats_find(code, stats);
+	if (nStats) fprintf(stderr, "stats: %d for %s\n", nStats, code);
 	mapW = SCREEN_W;
 	mapH = SCREEN_H;
 	memset(&mapRes, 0, sizeof(mapRes));
@@ -8187,6 +8223,7 @@ static enum GameExit game_run_inner(Config* c, const char* rom, bool fromLibrary
 	ROW(PG_MAP, "@ss_record");
 	ROW(PG_MAP, "@ss_forget");
 	ROW(PG_MAP, "map");
+	ROW(PG_MAP, "stats");
 	ROW(PG_MAP, "map_interval");
 #undef ROW
 	set_page(0);

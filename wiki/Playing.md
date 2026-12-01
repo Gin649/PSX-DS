@@ -38,6 +38,10 @@ In PSX-DS's own menus, **Cross** selects and **Circle** goes back (**Confirm but
 
 Changes made here are for the game you're playing; Settings in the game list sets them for all games.
 
+## Game stats
+
+For about 1,000 games, the second screen also shows a few of the game's numbers (money, health, lives, time...), read from the game as you play. Where each game keeps them comes from libretro's cheat lists, so some may be wrong or missing. **Game stats** on the pause menu's Second screen page puts them under the map, over its bottom edge, or turns them off, for this game or all games.
+
 ## Putting a game's map or menu on the second screen
 
 Any game can show one of its own screens (its map, its pause menu, a status screen) on the second screen:

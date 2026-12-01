@@ -1353,7 +1353,7 @@ static const SetPage setPages[SP_SYSTEM] = {
 	{ "Screens", N_("Placement, overlays"), { "swap", "screen_match", "screen_placement", "overlays", "overlay_screens", "bezel_logo", "brightness_top", "brightness_bottom" } },
 	{ "Controls", N_("Controller, buttons, hotkeys"), { "pad_type", "left_stick_dpad", "ab_swap", "button_right", "button_bottom", "button_top", "button_left", "button_l", "button_r", "button_l2", "button_r2", "button_l3", "button_r3", "button_dpad_up", "button_dpad_down", "button_dpad_left", "button_dpad_right", "turbo_rate", "@map", "@hotkeys" } },
 	{ N_("Speed and sound"), N_("Fast forward, sound delay"), { "show_fps", "match_display", "frame_buffer", "fast_forward", "audio_latency", "performance" } },
-	{ "Second screen", N_("The map and the logo"), { "map", "map_interval" } },
+	{ "Second screen", N_("The map, the game's stats and the logo"), { "map", "stats", "map_interval" } },
 };
 static int setPage = SP_HOME; /* SP_HOME, a category, or SP_SYSTEM (the older panel) */
 static int setSel;

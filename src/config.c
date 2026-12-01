@@ -47,6 +47,7 @@ void config_defaults(Config* c) {
 	strcpy(c->bezelInner, "1A1A1A");
 	strcpy(c->bezelOuter, "102060");
 	c->mapInterval = 60;
+	c->stats = 1;
 	c->solarLevel = 6;
 	c->sway = true;
 	c->audioLatency = 64;
@@ -165,6 +166,7 @@ static bool set_option(Config* c, const char* key, const char* val) {
 	BOOL("audio_auto", audioAuto)
 	INT("rewind_seconds", rewindSeconds)
 	INT("map_interval", mapInterval)
+	INT("stats", stats)
 	INT("solar_level", solarLevel)
 	BOOL("ab_swap", abSwap)
 	STR("hotkey", hotkey)
@@ -280,7 +282,7 @@ static int nCliKeys;
 static const char* const perGameKeys[] = {
 	"swap", "scale", "map_scale", "smooth", "border_color", "overlays", "overlay_screens", "bezel_logo", "bezel_inner",
 	"bezel_outer", "shader", "lcd_strength", "color_correction", "lcd_ghosting", "frame_buffer", "match_display", "map",
-	"map_interval", "custom_logos", "pinball_live", "rewind", "rewind_seconds",
+	"map_interval", "stats", "custom_logos", "pinball_live", "rewind", "rewind_seconds",
 	"fast_forward", "ff_speed", "ab_swap", "show_fps", "audio_latency", "screen_match", "screen_placement",
 	"save_on_quit", "auto_load", "pad_type", "left_stick_dpad", "turbo_rate", "brightness_top", "brightness_bottom", "button_right", "button_bottom", "button_top", "button_left",
 	"button_l", "button_r", "button_dpad_up", "button_dpad_down", "button_dpad_left", "button_dpad_right", "button_l2", "button_r2", "button_l3", "button_r3",
@@ -468,6 +470,8 @@ static const SettingChoice chPerf[] = { { "system", "Let the System Decide", 0 }
 static const SettingChoice chLanguage[] = { { "auto", "Automatic", 0 }, { "en", "English", 0 }, I18N_CHOICES };
 static const SettingChoice chInterval[] = { { "30", "Every 0.5 s", 30 }, { "60", "Every second", 60 }, { "90", "Every 1.5 s", 90 }, { "180", "Every 3 s", 180 } };
 
+static const SettingChoice chStats[] = { { "0", "Off", 0 }, { "1", "Under the map", 1 }, { "2", "Over the map", 2 } };
+
 static const Setting settingsTable[] = {
 	{ "language", "Language", SF_STR, OFFB(language), ARR(chLanguage), 0, 0, 0, NULL, "Automatic follows the system. Text that isn't translated yet stays in English." },
 	{ "game_list", "Games shown", SF_INT, OFFB(listMode), ARR(chShown), 0, 0, 0, NULL, "Every game, the ones played lately (newest first), or the ones with a second screen. Games without one play on one screen." },
@@ -525,6 +529,7 @@ static const Setting settingsTable[] = {
 	{ "performance", "Performance", SF_BOOL, OFFB(perfMax), ARR(chPerf), 0, 0, 0, NULL, "Max: full speed, a warmer device and a shorter battery." },
 
 	{ "map", "Second screen", SF_BOOL, OFFB(map), ARR(chOnOff), 0, 0, 0, NULL, "Off: every game plays like an ordinary PS1 game." },
+	{ "stats", "Game stats", SF_INT, OFFB(stats), ARR(chStats), 0, 0, 0, NULL, "Money, health, lives and such, for the games PSX-DS knows (from libretro's cheat lists): under the map or over its bottom edge." },
 	{ "map_interval", "Map refresh", SF_INT, OFFB(mapInterval), ARR(chInterval), 0, 0, 0, NULL, "Shorter can make the sound crackle on a slow device." },
 	{ "pinball_live", "Pinball two-screen view", SF_BOOL, OFFB(tallLive), ARR(chOnOff), 0, 0, 0, NULL, "Off for slower devices: the table on one screen. Close and restart PSX-DS to apply." },
 };

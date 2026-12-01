@@ -34,6 +34,10 @@ of GBA DS's name is gone.
   (pause menu > Second screen > Record the map or menu button: game.c rec_*):
   `screens/<ID>.txt` beside the state dir (PSX-DS/screens) (`open = frames:keys ...`, `wait = N`),
   read by profile_find after the built-in table (MapProfile.recorded).
+- Game stats (`stats` setting; game.c draw_stats): `src/stats_data.c`, made by
+  `tools/make_stats.py LIBRETRO_DATABASE` (a sparse checkout of libretro/libretro-database:
+  `cht/Sony - PlayStation`, `metadat/redump`) from cheats named "Infinite X" that write one
+  address, keyed by disc ID; CC BY-SA 4.0 (credited in the licence notes).
 - Keys: K_A right (Circle), K_B bottom (Cross), K_X top (Triangle), K_Y left
   (Square), L/R, L2/R2, L3/R3.
 
