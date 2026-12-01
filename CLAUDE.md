@@ -1,7 +1,9 @@
 # PSX-DS: notes for Claude sessions
 
-PSX-DS is a PlayStation emulator for dual-screen handhelds (first target: the
-AYN Thor, Android; also ROCKNIX, BananaOS and the Stock Linux OS). It's a fork
+PSX-DS is a PlayStation emulator for dual-screen Android handhelds (first
+target: the AYN Thor). Android only: the owner has no Linux handheld, so the
+ROCKNIX / BananaOS / Stock Linux ports were removed (Dec 1, 2026). The
+desktop build stays, for development and headless tests only. It's a fork
 of kyannon's GBA DS (https://github.com/kyannon/gba-ds), with mGBA replaced by
 SwanStation (libretro, GPL-3.0). The owner is Gin649; the repo is
 Gin649/PSX-DS. Keep the credit to GBA DS / kyannon in the README, the
@@ -10,12 +12,14 @@ of GBA DS's name is gone.
 
 ## How it works
 
+- The BIOS folder: Settings > Folders > Choose BIOS folder (`bios_dir`,
+  kept in library.cfg; empty: the first ROM folder).
 - `src/emu.c` hosts SwanStation through libretro: the same functions GBA DS's
   mGBA wrapper had. A libretro core keeps its state in globals, so each open
   game (the game, the hidden copy) gets its own copy of the core library:
   Android ships two (`libswan_a.so`, `libswan_b.so`, each with its own soname,
-  `scripts/set_soname.py`), passed with `emu_set_core_paths`; elsewhere
-  `PSXDS_CORE` names one library, copied to a temp file per copy. Checked on
+  `scripts/set_soname.py`), passed with `emu_set_core_paths`; on the desktop
+  build `PSXDS_CORE` names one library, copied to a temp file per copy. Checked on
   the Thor (Gin649/ps1-dualcore-test): two copies, a state copied every
   second, 0 late frames, fast memory LUT best.
 - Every PS1 frame is scaled into a fixed SCREEN_W x SCREEN_H (640x480)

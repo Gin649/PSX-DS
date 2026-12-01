@@ -7,12 +7,14 @@
 - Controls for a PlayStation pad: every button reaches the game by position (Circle right, Cross bottom, Triangle top, Square left, L1/R1, L2/R2, L3/R3), each one remappable in Settings > Controls.
 - A DualShock with both analog sticks (Settings > Controls > Controller): analog on from the start, or switched with L1 + R1 + L3 + R3 for games that don't like it, or the first digital pad.
 - Menus: Cross selects and Circle goes back (Confirm button: Circle, for the Japanese way). Button prompts and menu text show PlayStation buttons.
+- Android only: the ROCKNIX, BananaOS and Linux ports are removed (the desktop build stays, for development).
+- The BIOS folder is chosen in Settings > Folders > Choose BIOS folder (it was the first game folder, or the settings file).
+- The wiki and help pages are rewritten for PS1 games on Android. Rewind and pinball rows are gone from the menus until they work.
 - Fast forward and rewind: the hotkey button with R2 / L2, so L2 and R2 alone are the game's. The left stick no longer works as the D-pad unless that's switched on.
 
 Known issues:
 - No game has its second screen yet; the second screen shows nothing for now.
 - Every game has the same code until PSX-DS reads each disc's ID.
 - Rewind is off (a PS1 state is 11 MB: it needs a different design).
-- Some settings and help pages still describe GBA DS features (layers, LCD shaders, ROM patches) that don't apply to PS1 games yet.
 
 GBA DS's own history: https://github.com/kyannon/gba-ds/blob/main/CHANGELOG.md

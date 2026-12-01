@@ -1,82 +1,35 @@
-## The log
+# Troubleshooting
 
-Every run writes a log, replaced on the next run:
-- ROCKNIX: `/storage/roms/ports/psx-ds/psx-ds.log`, including the screen set-up (`screens.sh`) before and after.
-- Android: `PSX-DS/psx-ds.log`, plus `PSX-DS/launch.log` for what a frontend sent when it started PSX-DS.
+`PSX-DS/psx-ds.log` has the log of the last run: most problems show up there. A bug report (the quick bar's bug button) saves it with your settings and the moment's state, ready to attach to an [issue](https://github.com/Gin649/PSX-DS/issues).
 
-When there's a problem, the log reports it every 5 seconds: audio underruns, slow frames (with what took the time) and how busy the background map capture was. While all is well it still writes that line every 30 seconds. It includes the lowest and highest level the sound queue reached and the Sound delay in use (the queue normally sits between half and one and a half times the delay).
+## The game list is empty
 
-**More detail:** on ROCKNIX, add a line `export PSXDS_DEBUG=1` near the top of `psx-ds/launch.sh` (after the `#!` line). The log then also records every button, key and touch (with raw joystick button numbers), map captures, control-scheme switches and HUD changes. Remove the line afterwards; the log grows quickly.
+- **The folder:** PSX-DS lists the folder in **Settings** → **Folders** → **Choose ROM folder** (and its subfolders). The default is `ROMs/psx` on the internal storage.
+- **All files access:** without it, PSX-DS can't read folders outside its own. Switch it on in Android's settings → Apps → PSX-DS → Permissions (or Special app access → All files access).
+- **The file types:** `.chd`, `.cue`, `.pbp`, `.m3u`, `.iso`, `.img`, `.ecm`, `.mds`. A `.bin` alone isn't listed: it needs its `.cue`.
+- **Games shown:** the button at the top of the list says **All games**, **Recent** or **Second screen**; Recent and Second screen show only some games.
 
-When reporting a bug, attach `psx-ds.log` from a run where it happened, and say which game and region. If it happened in a game, a bug report from the quick bar helps most: swipe up from the bottom of the touchscreen right after it happens and press the bug button (or pause and choose Extras > Submit a Bug Report), then attach the `.zip` from `bug-reports` too (see [Playing](Playing#the-quick-bar-and-bug-reports)).
+## A game doesn't start, or stops at a black screen
 
-## PSX-DS closes straight away, with no log
+- **The BIOS:** most games need a real PS1 BIOS. Put one (such as `scph5501.bin`) in the first ROM folder, or choose its folder in **Settings** → **Folders** → **Choose BIOS folder**. The log says which BIOS was used; "No BIOS" means the built-in OpenBIOS, which many games don't start with.
+- **A `.cue` without its `.bin`:** the `.bin` files must be next to the `.cue`, with the names the `.cue` gives. Converting the game to `.chd` (one file a disc) avoids this.
+- **Started from a launcher:** see [[Launching from Android frontends]] and `PSX-DS/launch.log`.
 
-If starting PSX-DS from Ports goes straight back to the menu and there's no `psx-ds.log` in the `psx-ds` folder, the launcher couldn't run at all. Usually the files lost their permissions on the way: the zip was unzipped on a computer and the files copied over a network share or MTP. PSX-DS handles that itself since v1.3 (the log then says "made the files runnable again"). With an older version, copy the zip itself to the device and unzip it there, or over SSH:
+## The game asks for the next disc
 
-```
-chmod +x "/storage/roms/ports/PSX-DS.sh" /storage/roms/ports/psx-ds/*.sh /storage/roms/ports/psx-ds/psx-ds
-```
+Use **Swap Disc** in the pause menu. It only works for games set up as an `.m3u` list or a multi-disc `.pbp` (see [Playing](Playing#several-discs)); "One Disc" means PSX-DS was given a single disc.
 
-If there's a `psx-ds-error.log` next to `PSX-DS.sh` instead, the `psx-ds` folder isn't where it should be: unzip the whole zip into the Ports folder.
+## Buttons
 
-## Screens and touch (ROCKNIX)
+- **A button does nothing in a game, or the wrong thing:** check **Settings** → **Controls** (for all games, and the pause menu's Controls page for this game). For a controller PSX-DS doesn't know, use **Map buttons**.
+- **The analog sticks do nothing:** the game may not use them, or analog mode is off: with **DualShock, analog by combo**, press L1 + R1 + L3 + R3. With **Digital pad**, there are no sticks.
+- **A game behaves oddly with a DualShock** (some early games): set **Controller** to **DualShock, analog by combo** or **Digital pad**.
 
-**The second screen stays dark, or both pictures are on one screen.** Stock ROCKNIX keeps the bottom panel off. `screens.sh` (run by `launch.sh`) switches it on and places it beside the top one for the run, then puts everything back on exit. Check the first lines of `psx-ds.log` for what it did. If you launched `psx-ds` some other way than `launch.sh` or the Ports entry, the panel isn't switched on. If PSX-DS is ever force-killed, the screens can stay in its layout; starting and closing PSX-DS again (or rebooting) puts them back.
+## Speed and sound
 
-**Taps land in the wrong place.** Try `touch_map = screen` in `psx-ds.cfg`. If the menu is on the wrong screen, set `touch_screen` to `first` or `second` (see [Settings](Settings#screens)).
+- **Stutter:** try **Frame buffer** on, and **Match display rate**. The log lists slow frames.
+- **Crackling sound:** raise **Sound delay** (Settings → Speed and sound), or set **Map refresh** longer for games with a second screen.
 
-**Buttons do the wrong thing.** Use **Map Buttons** in the game list's Settings (see [Playing](Playing#mapping-the-buttons)).
+## The second screen is empty
 
-**HOME doesn't open the menu.** Map it with **Map Buttons**, or turn on the debug log (above), press HOME, and look for "raw joystick ... button N" in the log; put that number in `home_button`. Tapping the touchscreen always opens the menu, and `menu_combo = select+start` adds SELECT + START.
-
-## Sound crackles
-
-- Raise `audio_latency` (default 64 ms) to 96 or 128. PSX-DS also does this itself, one step at a time, when the sound keeps breaking up (it says so on screen and in the log; `audio_auto = 0` turns that off). A low battery can slow a device down enough to need it (seen on BananaOS).
-- Set `map_interval = 180` in `psx-ds.cfg` (a map refresh every 3 seconds). Each map refresh runs a second copy of the game for a moment; on a slower device very short intervals crackle.
-- On the first run, the game list's thumbnails are still being made ("Loading thumbnail..."); starting a game waits only for its own, and the rest carry on when you're back in the game list.
-- **Frame Buffer** (pause menu → Display) smooths out occasional slow frames, at the cost of one frame of input delay.
-
-The log's every-5-seconds report says whether the sound ran out (underruns) and why.
-
-## Small stutters
-
-**A tiny hitch about every 3-4 seconds, like clockwork:** the PS1 runs at 59.73 frames a second and the screen at 60 Hz, so now and then a frame has to be shown twice. Turn on **Match Display Rate** (pause menu → Display). The log's `frame pacing:` line, near the start of each game, shows both rates.
-
-**Hitches at irregular moments:** the log lists frames that took too long ("slow frames"), each with what took the time (emulating, drawing which screen, the map capture). With the debug log on (see above) it lists every one; send that log with a note of the game and roughly when the stutters happened. **Frame Buffer** (pause menu → Display) smooths out occasional slow frames at the cost of a frame of input delay.
-
-## The map
-
-**The map doesn't appear, or doesn't update.** Maps can't be shown on title screens, cutscenes, menus and during fades; the last good map stays up. In A Link to the Past, the map dims where L does nothing (houses, caves, dungeons without their map). With the debug log on, each capture is logged with the reason it was rejected.
-
-**The map is from an older moment.** Lower `map_interval` in `psx-ds.cfg` (frames between refreshes; 60 by default), or wait for the next room change, which refreshes it straight away.
-
-**A game isn't in the list.** Only supported games are listed by default; check the game's code against [[Supported games]], or set `show_all = 1`. Hacks and translations with a changed header code aren't recognised: keep the unchanged ROM instead, put the patch in its folder in `psx-ds/patches` (see [Playing](Playing#patches)) and switch it on in Extras > Patches.
-
-## Logos and thumbnails
-
-**A tile says "Loading thumbnail..." forever, or a logo is wrong.** Delete `states/logos/<CODE>.png` (or `<CODE>-r1.png` and the like); it's made again on the next start. Your own `logos/<CODE>.png` always wins.
-
-## Saves
-
-**My RetroArch progress isn't there.** On the first launch of a game PSX-DS copies `Game.srm` to `Game.sav` next to the ROM. After that the two are separate: progress in PSX-DS is in the `.sav`. To bring newer RetroArch progress over, copy the `.srm` over the `.sav` while PSX-DS isn't running.
-
-**A resume point is broken** (for instance after a cheat): delete `states/<game>.auto.state` and the game starts from its battery save.
-
-## Android
-
-**The game and the second screen are the wrong way round** (or Pokémon Pinball's table is upside down across the screens). Android doesn't tell apps which display is on top, so PSX-DS guesses: the larger one, or the second display when both are the same size. If it guesses wrong on your device, add `top_screen = app` (the display PSX-DS opens on is the top one) or `top_screen = second` to `PSX-DS/psx-ds.cfg` (see [Settings](Settings#screens)), and please tell us your device in an issue.
-
-**A frontend starts PSX-DS but not the game, or "no ROM".** Look in `PSX-DS/launch.log`: it lists the intent's action, data and extras. See [[Launching from Android frontends]] for the arguments each frontend needs.
-
-**The game list says "Can't save files here".** PSX-DS couldn't write to its folder, so save states, screenshots and game logos aren't kept. On Android, check that the storage isn't full and that All files access is on; on Linux, that the card isn't read-only or full.
-
-**PSX-DS can't find my ROMs or the `PSX-DS` folder.** Check that **All files access** is on for PSX-DS (Android Settings → Apps → PSX-DS → Permissions). Without it, the files are kept in `Android/data/io.github.gin649.psxds/files`.
-
-**The second screen is empty.** The device must show its second panel to Android as a second display; GammaOS on the RG DS Plus does.
-
-## RetroAchievements
-
-- **Not signing in:** check the username and password (ROCKNIX: EmulationStation's RetroAchievements settings, or `ra_username` / `ra_password`). Delete `states/ra/login.cfg` to forget the stored token and sign in again.
-- **No achievements for a game:** RetroAchievements recognises a game by its ROM's checksum; hacks, translations and bad dumps aren't recognised. The second screen says so as the game starts. With a patch on (Extras > Patches), RetroAchievements are off for that game.
-- **Unlocked offline:** unlocks are sent when the connection comes back, while PSX-DS is running.
+Only games with second-screen support show anything there yet (see [[Supported games]]). **Second screen** must be on (Settings → Second screen).

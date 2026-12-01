@@ -315,7 +315,7 @@ public class LauncherActivity extends Activity {
 
     private static String fromUri(Context c, Uri u) {
         if ("file".equals(u.getScheme())) return u.getPath();
-        /* a bare path (some frontends: data=/storage/.../game.gba) */
+        /* a bare path (some frontends: data=/storage/.../game.chd) */
         if (u.getScheme() == null && u.getPath() != null && u.getPath().startsWith("/")) return u.getPath();
         if (!"content".equals(u.getScheme())) return null;
         if ("com.android.externalstorage.documents".equals(u.getAuthority())) {
@@ -373,7 +373,7 @@ public class LauncherActivity extends Activity {
 
     /** Another app's file without a path: a copy in the app's folder (its saves stay there too). */
     private static String copyIn(Context c, Uri u) {
-        String name = "game.gba";
+        String name = "game.chd"; /* (the provider's own name replaces it below) */
         try (Cursor cur = c.getContentResolver().query(u, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
             if (cur != null && cur.moveToFirst() && cur.getString(0) != null) name = cur.getString(0).replace('/', '_');
         } catch (RuntimeException e) {

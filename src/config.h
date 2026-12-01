@@ -72,7 +72,7 @@ typedef struct Config {
 	bool perfMax;      /* Linux: CPU, memory and GPU clocks held at their fastest while PSX-DS runs (clocks.c); off: the system decides */
 	int ffSpeed;       /* fast-forward multiplier (the menu cycles FF_SPEED_MIN..MAX) */
 	char saveDir[512]; /* battery saves; default: next to the ROM */
-	char saveExt[8];   /* their extension: sav, or srm (RetroArch's: BananaOS's PS1 saves, shared) */
+	char saveExt[8];   /* their extension: sav, or srm (RetroArch's, to share memory cards with it) */
 	char saveFrom[512]; /* where PSX-DS kept them before (<game>.sav), carried over: BananaOS */
 	char stateDir[512]; /* save states, thumbnails, prefs; default: <app>/states */
 	char stateFolder[12]; /* slots 0-9 and the automatic state: "psxds" (stateDir) or "retroarch" (RetroArch's own, shared: issue #39) */

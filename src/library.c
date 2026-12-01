@@ -9,9 +9,7 @@
 #include "brand.h"
 #include "emu.h"
 #include "esde.h"
-#include "esinteg.h"
 #include "hotkeys.h"
-#include "folderpick.h"
 #include "mapper.h"
 #include "ra.h"
 #include "update.h"
@@ -1024,6 +1022,8 @@ static void save_library_cfg(const Config* cfg) {
 	/* (Settings > Folders; empty: next to the games) */
 	fprintf(f, "save_dir = %s\nsave_ext = %s\n", cfg->saveDir, cfg->saveExt[0] ? cfg->saveExt : "sav");
 #endif
+	/* (Settings > Folders; empty: the first ROM folder) */
+	fprintf(f, "bios_dir = %s\n", cfg->biosDir);
 	fclose(f);
 }
 
@@ -1176,7 +1176,7 @@ static int updatesSel;
 #define SETTINGS_MAX 8
 static int nRows = 1; /* rows shown (Back is row nRows) */
 /* (Hotkeys shares Map Buttons' line: the right half of it, under one text) */
-enum { ROW_BANANA, ROW_ES, ROW_MAP, ROW_HOTKEYS, ROW_UPDATES, ROW_FOLDERS, ROW_RA, ROW_ESDE, ROW_PERF, ROW_STATES, ROW_STATES_DIR, ROW_RESET, ROW_DELCFG, ROW_ROTATION, ROW_LANGUAGE };
+enum { ROW_MAP, ROW_HOTKEYS, ROW_UPDATES, ROW_FOLDERS, ROW_RA, ROW_ESDE, ROW_PERF, ROW_RESET, ROW_DELCFG, ROW_ROTATION, ROW_LANGUAGE };
 static int rowKind[SETTINGS_MAX];
 
 /* System's top row: the interface's language, stepped on each press (the setting is the one in config.c's table) */
@@ -1218,16 +1218,7 @@ static void settings_rows(const Config* cfg) {
 #else
 	nRows = 0;
 	rowKind[nRows++] = ROW_LANGUAGE;
-#ifdef PSXDS_UPDATES
-	rowKind[nRows++] = ROW_UPDATES;
-#endif
-	rowKind[nRows++] = ROW_STATES; /* (save states shared with RetroArch: issue #39) */
-	rowKind[nRows++] = ROW_STATES_DIR;
-#ifndef PSXDS_SIDE
-	/* (not in a side build: the system's PS1 games would start it) */
-	if (banana_present()) rowKind[nRows++] = ROW_BANANA;
-	else if (es_present(cfg)) rowKind[nRows++] = ROW_ES;
-#endif
+	(void) cfg;
 	rowKind[nRows++] = ROW_RESET;
 	rowKind[nRows++] = ROW_DELCFG;
 #endif
@@ -1256,7 +1247,7 @@ static void set_notes(int scr, SDL_Rect panel, SDL_Rect back, const char* t1, SD
  * side, then the OS's integration), a little room, Reset | Delete side by side. A row that shares the
  * one before's slot is its second half. */
 static bool row_second(int i) {
-	return i > 0 && ((rowKind[i] == ROW_STATES_DIR && rowKind[i - 1] == ROW_STATES) || (rowKind[i] == ROW_DELCFG && rowKind[i - 1] == ROW_RESET));
+	return i > 0 && rowKind[i] == ROW_DELCFG && rowKind[i - 1] == ROW_RESET;
 }
 static int row_slot(int i) { /* i == nRows: Back's */
 	int slot = -1;
@@ -1285,9 +1276,6 @@ static SettingsGeom settings_geom(int scr) {
 		}
 	}
 	g.back = set_row_gaps(scr, slots, slots, gaps);
-	/* BananaOS's note is long (and its NOTE under it): Back sits a little higher so the text, centred on it, stays in the panel */
-	for (int i = 0; i < nRows; ++i)
-		if (rowKind[i] == ROW_BANANA) g.back.y -= g.px * 12;
 	return g;
 }
 
@@ -1373,8 +1361,8 @@ static const SetPage setPages[SP_SYSTEM] = {
 	{ N_("Display"), N_("Scale, shader, theme, color"), { "scale", "map_scale", "shader", "lcd_strength", "theme", "accent" } },
 	{ "Screens", N_("Placement, overlays"), { "swap", "screen_match", "screen_placement", "overlays", "overlay_screens", "bezel_logo", "brightness_top", "brightness_bottom" } },
 	{ "Controls", N_("Controller, buttons, hotkeys"), { "pad_type", "left_stick_dpad", "ab_swap", "button_right", "button_bottom", "button_top", "button_left", "button_l", "button_r", "button_l2", "button_r2", "button_l3", "button_r3", "button_dpad_up", "button_dpad_down", "button_dpad_left", "button_dpad_right", "turbo_rate", "@map", "@hotkeys" } },
-	{ N_("Speed and sound"), N_("Rewind, fast forward"), { "show_fps", "match_display", "frame_buffer", "rewind", "rewind_seconds", "fast_forward", "audio_latency", "performance" } },
-	{ "Second screen", N_("The map and the logo"), { "map", "map_interval", "pinball_live" } },
+	{ N_("Speed and sound"), N_("Fast forward, sound delay"), { "show_fps", "match_display", "frame_buffer", "fast_forward", "audio_latency", "performance" } },
+	{ "Second screen", N_("The map and the logo"), { "map", "map_interval" } },
 };
 static int setPage = SP_HOME; /* SP_HOME, a category, or SP_SYSTEM (the older panel) */
 static int setSel;
@@ -1721,8 +1709,8 @@ static bool settings_pages_input(Config* cfg, int ls) {
  * the RetroAchievements account, signed in with a dialog (android.c,
  * PsxDsActivity) and kept as a token by ra.c. */
 static bool pickPending, raDialogPending;
-static int pickFor; /* PICK_ROMS, PICK_SAVES or PICK_DATA: what the picker's folder is for */
-enum { PICK_ROMS, PICK_SAVES, PICK_DATA };
+static int pickFor; /* PICK_ROMS, PICK_SAVES, PICK_DATA or PICK_BIOS: what the picker's folder is for */
+enum { PICK_ROMS, PICK_SAVES, PICK_DATA, PICK_BIOS };
 static int settingsMsgRow; /* the row settingsMsg is about: shown in place of its text */
 static bool foldersOpen;
 static int foldersSel;
@@ -1739,8 +1727,14 @@ static void folders_text(const Config* cfg, char* line, size_t n) {
 		if (*p == ':') *p = ' ';
 	}
 	const char* type = srm_saves(cfg) ? ".srm" : ".sav";
-	if (cfg->saveDir[0]) snprintf(line, n, tr("Games are read from %s (subfolders too). Saves (%s) are kept in %s."), dirs, type, cfg->saveDir);
-	else snprintf(line, n, tr("Games are read from %s (subfolders too). Saves (%s) are kept next to the games."), dirs, type);
+	char first[1024];
+	snprintf(first, sizeof(first), "%s", dirs);
+	first[strcspn(first, " ")] = 0;
+	char saves[1300], bios[1300];
+	if (cfg->saveDir[0]) snprintf(saves, sizeof(saves), tr("Memory cards (%s) are kept in %s."), type, cfg->saveDir);
+	else snprintf(saves, sizeof(saves), tr("Memory cards (%s) are kept next to the games."), type);
+	snprintf(bios, sizeof(bios), tr("The BIOS (scph5501.bin or another PS1 BIOS) is looked for in %s."), cfg->biosDir[0] ? cfg->biosDir : first);
+	snprintf(line, n, tr("Games are read from %s (subfolders too). %s %s"), dirs, saves, bios);
 }
 
 static void draw_settings(const Config* cfg, int scr, int sel) {
@@ -1940,6 +1934,15 @@ static bool settings_poll(Config* cfg) {
 		data_folder_picked(path);
 		return false;
 	}
+	if (pickFor == PICK_BIOS) {
+		/* the PS1 BIOS: for the next game started (emu.c reads it at load) */
+		snprintf(cfg->biosDir, sizeof(cfg->biosDir), "%s", path);
+		emu_set_dirs(cfg->biosDir, NULL);
+		save_library_cfg(cfg);
+		snprintf(settingsMsg, sizeof(settingsMsg), tr("The BIOS will be looked for there."));
+		fprintf(stderr, "library: BIOS folder %s\n", path);
+		return false;
+	}
 	if (pickFor == PICK_SAVES) {
 		if (!can_write_in(path)) {
 			snprintf(settingsMsg, sizeof(settingsMsg),
@@ -1959,18 +1962,18 @@ static bool settings_poll(Config* cfg) {
 
 /* ------------------------------------------------------------ Settings > Folders (Android) */
 
-enum { FB_ROMS, FB_SAVES, FB_BESIDE, FB_TYPE, FB_DATA, FB_BACK };
+enum { FB_ROMS, FB_BIOS, FB_SAVES, FB_BESIDE, FB_TYPE, FB_DATA, FB_BACK };
 
 static int folders_buttons(const Config* cfg, int* ids) {
 	int n = 0;
-	ids[n++] = FB_ROMS, ids[n++] = FB_SAVES;
+	ids[n++] = FB_ROMS, ids[n++] = FB_BIOS, ids[n++] = FB_SAVES;
 	if (cfg->saveDir[0]) ids[n++] = FB_BESIDE;
 	ids[n++] = FB_TYPE, ids[n++] = FB_DATA, ids[n++] = FB_BACK;
 	return n;
 }
 
 typedef struct {
-	SDL_Rect panel, text, btn[6];
+	SDL_Rect panel, text, btn[7];
 	float px;
 } FoldersGeom;
 
@@ -1979,7 +1982,7 @@ static FoldersGeom folders_geom(int scr, int nb) {
 	SDL_Rect r = screens[scr].rect;
 	float px = ui_px(scr);
 	g.px = px;
-	int m = px * 6, rowH = nb > 5 ? px * 12 : px * 14, gap = px * 3;
+	int m = px * 6, rowH = nb > 6 ? px * 11 : nb > 5 ? px * 12 : px * 14, gap = px * 3;
 	g.panel = (SDL_Rect) { m, m, r.w - m * 2, r.h - m * 2 };
 	int y = g.panel.y + g.panel.h - px * 6;
 	for (int i = nb - 1; i >= 0; --i) {
@@ -1993,7 +1996,7 @@ static FoldersGeom folders_geom(int scr, int nb) {
 }
 
 static void draw_folders(const Config* cfg, int scr, int sel) {
-	int ids[6];
+	int ids[7];
 	int nb = folders_buttons(cfg, ids);
 	FoldersGeom g = folders_geom(scr, nb);
 	float px = g.px;
@@ -2002,7 +2005,7 @@ static void draw_folders(const Config* cfg, int scr, int sel) {
 	ui_label(scr, g.panel.x + g.panel.w / 2, g.panel.y + px * 12, px * 6, "Folders", C_TEXT);
 	for (int i = 0; i < nb; ++i) {
 		SDL_Rect b = g.btn[i];
-		const char* label = ids[i] == FB_ROMS   ? N_("Choose ROM folder"): ids[i] == FB_SAVES  ? N_("Choose save folder"): ids[i] == FB_BESIDE ? N_("Keep saves next to the games"): ids[i] == FB_TYPE   ? (srm_saves(cfg) ? N_("Save files: .srm (RetroArch's)"): N_("Save files: .sav"))
+		const char* label = ids[i] == FB_ROMS   ? N_("Choose ROM folder"): ids[i] == FB_BIOS ? N_("Choose BIOS folder"): ids[i] == FB_SAVES  ? N_("Choose memory card folder"): ids[i] == FB_BESIDE ? N_("Keep memory cards next to the games"): ids[i] == FB_TYPE   ? (srm_saves(cfg) ? N_("Memory cards: .srm (RetroArch's)"): N_("Memory cards: .sav"))
 		                  : ids[i] == FB_DATA   ? N_("Choose PSX-DS folder"): "Back";
 		ui_key(scr, b, px * 3, i == sel ? KEY_SEL : KEY_PLAIN);
 		ui_label(scr, b.x + b.w / 2, b.y + b.h / 2, px * 5, label, C_TEXT);
@@ -2026,15 +2029,15 @@ static void draw_folders(const Config* cfg, int scr, int sel) {
 	}
 	if (settingsMsg[0]) y = draw_wrapped(scr, tx, y + px * 3, tw, px, settingsMsg, C_GOLD);
 	draw_wrapped(scr, tx, y + px * 3, tw, px,
-	             "A game's save already next to it, or in the other type, is copied over the first time you play it. "
-	             ".srm is the type RetroArch uses: choose its saves folder too to share each game's save with it.",
+	             "A game's memory card already next to it, or in the other type, is copied over the first time you play it. "
+	             ".srm is the type RetroArch uses: choose its saves folder too to share each game's memory card with it.",
 	             C_DIM);
 	ui_clip(scr, NULL);
 }
 
 /* One step of the Folders panel; false once it's closed. */
 static bool folders_input(Config* cfg, int ls) {
-	int ids[6];
+	int ids[7];
 	int nb = folders_buttons(cfg, ids);
 	if (foldersSel >= nb) foldersSel = nb - 1;
 	int act = -1;
@@ -2055,10 +2058,11 @@ static bool folders_input(Config* cfg, int ls) {
 	if (act >= 0 && act != FB_BACK) settingsMsg[0] = 0;
 	switch (act) {
 	case FB_ROMS:
+	case FB_BIOS:
 	case FB_SAVES:
 	case FB_DATA:
 		if (pickPending) break;
-		pickFor = act == FB_ROMS ? PICK_ROMS : act == FB_SAVES ? PICK_SAVES : PICK_DATA;
+		pickFor = act == FB_ROMS ? PICK_ROMS : act == FB_BIOS ? PICK_BIOS : act == FB_SAVES ? PICK_SAVES : PICK_DATA;
 		if (android_pick_folder()) pickPending = true;
 		else snprintf(settingsMsg, sizeof(settingsMsg), tr("Couldn't open the file picker."));
 		break;
@@ -2084,141 +2088,26 @@ static bool folders_input(Config* cfg, int ls) {
 }
 #else
 static int settingsMsgRow; /* the row settingsMsg is about: shown in place of its text */
+static bool settings_poll(Config* cfg) { (void) cfg; return false; } /* (no pickers or sign-in box here) */
 
-/* Settings > Save States (issue #39): slots 0-9 and the automatic state in
- * PSX-DS's own folder, or shared with RetroArch (its own files, in its
- * folder: a game goes on in either). The folder shown is the selected
- * game's (RetroArch's can depend on the game's). */
-/* a long path's last parts (…/savestates/gba; whole up to 40 characters), for a line of text */
-static const char* path_tail(const char* path) {
-	const char* p = path;
-	int parts = 0;
-	for (const char* c = path + strlen(path); strlen(path) > 40 && c > path; --c) {
-		if (*c == '/' && ++parts == 3) {
-			p = c;
-			break;
-		}
-	}
-	static char out[1100];
-	snprintf(out, sizeof(out), "%s%s", p != path ? "\xe2\x80\xa6" : "", p);
-	return out;
-}
-static const char* states_rom(void) {
-	return thumbFor >= 0 && thumbFor < nGames ? games[thumbFor].path : NULL; /* (the game shown in the list) */
-}
-static void states_text(const Config* cfg, char* out, size_t n) {
-	char dir[1024];
-	bool compress;
-	bool found = retroarch_state_dir(cfg, states_rom(), dir, sizeof(dir), &compress);
-	if (!found)
-		snprintf(out, n, tr("Slots 0-9 and the resume point are PSX-DS's own. To share them, choose RetroArch's state folder."));
-	else if (strcmp(cfg->stateFolder, "retroarch"))
-		snprintf(out, n, tr("Slots 0-9 and the resume point are PSX-DS's own. Shared, they're RetroArch's: %s."), path_tail(dir));
-	else
-		snprintf(out, n, tr("Slots 0-9 and the resume point are RetroArch's (its PlayStation core set to SwanStation): %s."), path_tail(dir));
-}
-/* Settings > RetroArch's Folder: its state folder chosen by hand (kept as
- * retroarch_state_dir in library.cfg), or found from its settings again
- * (Automatic). Choosing one shares the states with RetroArch. */
-static void states_dir_pick(Config* cfg) {
-	char dir[1024] = "", chosen[1024];
-	bool compress;
-	bool found = retroarch_state_dir(cfg, states_rom(), dir, sizeof(dir), &compress);
-	bool byHand = cfg->raStateDir[0] != 0;
-	/* (opens at the folder now, else where ROCKNIX or BananaOS keep RetroArch's states; else home) */
-	const char* start = found ? dir : file_exists("/storage/roms") ? "/storage/roms/savestates" : "/data/states";
-	FolderPick r = folder_pick("RetroArch's State Folder", start, ".state", true, byHand ? "Automatic" : NULL, chosen,
-	                           sizeof(chosen));
-	if (r == FOLDER_CANCEL) return;
-	if (r == FOLDER_CHOSEN) {
-		snprintf(cfg->raStateDir, sizeof(cfg->raStateDir), "%s", chosen);
-		snprintf(cfg->stateFolder, sizeof(cfg->stateFolder), "retroarch");
-		snprintf(settingsMsg, sizeof(settingsMsg), tr("Slots 0-9 and the automatic state are now shared with RetroArch, in %s."), path_tail(chosen));
-	} else {
-		cfg->raStateDir[0] = 0;
-		if (retroarch_state_dir(cfg, states_rom(), dir, sizeof(dir), &compress)) {
-			snprintf(settingsMsg, sizeof(settingsMsg), tr("RetroArch's state folder is found from its settings again: %s."), path_tail(dir));
-		} else {
-			snprintf(cfg->stateFolder, sizeof(cfg->stateFolder), "psxds");
-			snprintf(settingsMsg, sizeof(settingsMsg), tr("RetroArch's settings weren't found, so slots 0-9 and the automatic state are PSX-DS's own again."));
-		}
-	}
-	save_library_cfg(cfg);
-	fprintf(stderr, "library: RetroArch's state folder %s%s, states %s\n", cfg->raStateDir[0] ? "chosen: " : "from its settings",
-	        cfg->raStateDir, strcmp(cfg->stateFolder, "retroarch") ? "PSX-DS's own" : "shared");
-}
-/* RetroArch's State Folder's note: the folder, and where it came from */
-static void states_dir_text(const Config* cfg, char* out, size_t n) {
-	char dir[1024];
-	bool compress;
-	if (!retroarch_state_dir(cfg, states_rom(), dir, sizeof(dir), &compress))
-		snprintf(out, n, tr("RetroArch's settings weren't found here: choose the folder where it keeps its save states."));
-	else
-		snprintf(out, n, tr("%s %s. Choose another if RetroArch keeps its states somewhere else."),
-		         cfg->raStateDir[0] ? tr("Chosen here:"): tr("From RetroArch's settings:"), path_tail(dir));
-}
-static void states_switch(Config* cfg) {
-	char dir[1024];
-	bool compress;
-	bool shared = !strcmp(cfg->stateFolder, "retroarch");
-	if (!shared && !retroarch_state_dir(cfg, states_rom(), dir, sizeof(dir), &compress)) {
-		/* (RetroArch's settings not found: where are its states?) */
-		states_dir_pick(cfg);
-		return;
-	}
-	snprintf(cfg->stateFolder, sizeof(cfg->stateFolder), "%s", shared ? "psxds" : "retroarch");
-	save_library_cfg(cfg);
-	fprintf(stderr, "library: save states %s\n", shared ? "in PSX-DS's own folder" : "shared with RetroArch");
-	snprintf(settingsMsg, sizeof(settingsMsg), "%s",
-	         shared ? tr("Slots 0-9 and the automatic state are PSX-DS's own again. The states saved in RetroArch's folder stay there."): tr("Slots 0-9 and the automatic state are now RetroArch's. PSX-DS's own states stay in its folder, for when this is switched back."));
-}
-
+/* (the desktop build, for development: the same System page, without
+ * Android's folders and sign-in) */
 static void draw_settings(const Config* cfg, int scr, int sel) {
-	if (sel != confirmRow) confirmRow = -1; /* moved off the row: no longer asked */
+	if (sel != confirmRow) confirmRow = -1;
 	SettingsGeom g = settings_geom(scr);
 	const char* labels[SETTINGS_MAX];
-	bool shared = !strcmp(cfg->stateFolder, "retroarch");
-	char statesText[1400], statesDirText[1400];
-	states_text(cfg, statesText, sizeof(statesText));
-	states_dir_text(cfg, statesDirText, sizeof(statesDirText));
 	for (int i = 0; i < nRows; ++i) {
 		labels[i] = rowKind[i] == ROW_LANGUAGE ? lang_label(cfg)
-		          : rowKind[i] == ROW_BANANA ? (banana_integration_on() ? N_("PSX-DS in BananaOS's PS1 list: On"): N_("PSX-DS in BananaOS's PS1 list: Off"))
-		          : rowKind[i] == ROW_ES     ? (es_integration_on(cfg) ? N_("PSX-DS in EmulationStation: On"): N_("PSX-DS in EmulationStation: Off"))
 		          : rowKind[i] == ROW_RESET  ? (confirmRow == i ? N_("Are you sure? Reset settings"): N_("Reset settings to defaults"))
 		          : rowKind[i] == ROW_DELCFG ? (confirmRow == i ? N_("Are you sure? Delete them"): N_("Delete per-game settings"))
-		          : rowKind[i] == ROW_STATES ? (shared ? N_("Save States: Shared with RetroArch"): N_("Save States: PSX-DS's Own"))
-		          : rowKind[i] == ROW_STATES_DIR ? "RetroArch's State Folder"
-		          : rowKind[i] == ROW_PERF   ? (cfg->perfMax ? N_("Performance: Set to Max"): N_("Performance: Let the System Decide"))
 		                                     : N_("Updates");
 	}
 	draw_settings_frame(scr, &g, sel, labels);
 	if (sel >= nRows) return;
-	int i = sel;
-	const char* text = rowKind[i] == ROW_LANGUAGE ? N_("Automatic follows the system. Text that isn't translated yet stays in English.")
-	                   : rowKind[i] == ROW_BANANA
-	                       ? N_("Games picked in BananaOS's own PlayStation list start in PSX-DS when it has "
-	                         "second-screen support for them. Restart BananaOS after switching this."): rowKind[i] == ROW_ES
-	                       ? N_("Adds PSX-DS to the emulators for PlayStation games in EmulationStation. Pick it for one game "
-	                         "(its Advanced Game Options > Emulator) or for all of them (the system's advanced settings). "
-	                         "The other emulators keep working as before."): rowKind[i] == ROW_RESET || rowKind[i] == ROW_DELCFG ? NULL
-	                   : rowKind[i] == ROW_STATES ? statesText
-	                   : rowKind[i] == ROW_STATES_DIR ? statesDirText
-	                   : rowKind[i] == ROW_PERF
-	                       ? (cfg->perfMax ? N_("The processor, memory and graphics run at full speed while PSX-DS is open: "
-	                                         "the smoothest play, but the battery runs down faster and the device gets warmer."): N_("The system sets the speed, as for its other emulators. If games stutter or "
-	                                         "the sound breaks up, try Set to Max."))
-	                       : update_blurb();
-	/* a message from switching a row (settings_activate): in place of its text */
-	bool msg = settingsMsg[0] && settingsMsgRow == i;
-	if (msg) text = settingsMsg;
-	/* (BananaOS: the trade-off set apart and in bold so it isn't missed) */
-	if (rowKind[i] == ROW_BANANA && !msg)
-		set_notes(scr, g.panel, g.back, text, C_DIM, TF_BODY,
-		          "NOTE: Unsupported games will play in RetroArch, but without BananaOS's own "
-		          "second screen (its game panel and companions).", C_TEXT, TF_BOLD);
-	else
-		draw_system_note(scr, &g, text, msg ? C_GOLD : C_DIM);
+	const char* text = rowKind[sel] == ROW_LANGUAGE ? N_("Automatic follows the system. Text that isn't translated yet stays in English.")
+	                   : rowKind[sel] == ROW_RESET || rowKind[sel] == ROW_DELCFG ? NULL : update_blurb();
+	bool msg = settingsMsg[0] && settingsMsgRow == sel;
+	draw_system_note(scr, &g, msg ? settingsMsg : text, msg ? C_GOLD : C_DIM);
 }
 
 static void settings_activate(Config* cfg, int row) {
@@ -2232,20 +2121,6 @@ static void settings_activate(Config* cfg, int row) {
 	if (rowKind[row] == ROW_LANGUAGE) {
 		if (config_setting_step(cfg, lang_setting(), 1)) setting_changed(cfg, lang_setting());
 	} else if (rowKind[row] == ROW_UPDATES) updatesOpen = true, updatesNotice = false, updatesSel = 0;
-	else if (rowKind[row] == ROW_BANANA) banana_integration_set(!banana_integration_on(), settingsMsg, sizeof(settingsMsg));
-	else if (rowKind[row] == ROW_ES) es_integration_set(cfg, !es_integration_on(cfg), settingsMsg, sizeof(settingsMsg));
-	else if (rowKind[row] == ROW_STATES) states_switch(cfg);
-	else if (rowKind[row] == ROW_STATES_DIR) states_dir_pick(cfg);
-	else if (rowKind[row] == ROW_PERF) {
-		cfg->perfMax = !cfg->perfMax;
-		clocks_set(cfg->perfMax);
-		prefs_save(cfg);
-	}
-}
-
-static bool settings_poll(Config* cfg) {
-	(void) cfg;
-	return false;
 }
 #endif
 

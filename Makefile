@@ -2,7 +2,7 @@
 #
 #   scripts/setup-host.sh     first time: fetches and builds SwanStation and SDL2 into deps/, then builds
 #   make / make tools         host build (build/host/psx-ds, build/host/harness)
-#   make CROSS=aarch64-linux-gnu- SDL_PREFIX=../sdl-aarch64
+#   (the Android build is scripts/build-android.sh, on GitHub Actions)
 #
 # ZLIB       how to link zlib (default -lz; ZLIB_INC its include flags)
 # SDL_PREFIX an SDL2 install prefix (include/SDL2, lib/libSDL2.so)
@@ -14,8 +14,7 @@ OUT        ?= build/$(if $(CROSS),$(patsubst %-,%,$(CROSS)),host)
 
 VERSION    := $(shell cat VERSION 2>/dev/null || echo dev)
 # SIDE=name: a side build, installed beside the main one to try a branch's
-# work (scripts/build-rocknix.sh PSXDS_SIDE): its version is VERSION+name,
-# with no updates and no EmulationStation / BananaOS integration
+# work (PSXDS_SIDE): its version is VERSION+name, with no updates
 # SIDE_CODES: the game codes its game list shows (space-separated; the
 # others aren't listed: only the game being worked on and its releases)
 SIDE       ?=
@@ -46,7 +45,7 @@ WEBP_DIR   := third_party/libwebp
 WEBP_SRC   := $(wildcard $(WEBP_DIR)/src/dec/*.c $(WEBP_DIR)/src/dsp/*.c $(WEBP_DIR)/src/utils/*.c)
 WEBP_OBJ   := $(patsubst $(WEBP_DIR)/src/%.c,$(OUT)/libwebp/%.o,$(WEBP_SRC))
 
-APP_SRC    := src/main.c src/config.c src/i18n.c src/i18n_data.c src/font.c src/ui.c src/library.c src/mapper.c src/hotkeys.c src/folderpick.c src/game.c src/paths.c src/image.c src/brand_data.c src/bezel.c src/bezel_logo.c src/logo.c src/cheats.c src/esinteg.c src/textfont.c src/fonts_data.c src/ra.c src/http.c src/sha256.c src/update.c src/unzip.c src/clocks.c $(CORE_SRC)
+APP_SRC    := src/main.c src/config.c src/i18n.c src/i18n_data.c src/font.c src/ui.c src/library.c src/mapper.c src/hotkeys.c src/game.c src/paths.c src/image.c src/brand_data.c src/bezel.c src/bezel_logo.c src/logo.c src/cheats.c src/textfont.c src/fonts_data.c src/ra.c src/http.c src/sha256.c src/update.c src/unzip.c src/clocks.c $(CORE_SRC)
 
 all: $(OUT)/psx-ds
 

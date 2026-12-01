@@ -6,7 +6,7 @@ PSX-DS's menus, game list, messages and (on Android) its permission screen can b
 |---|---|
 | English | the original |
 | Español, Deutsch, Français, Italiano, Português (Brasil), 日本語, 한국어 | machine translated |
-| 简体中文, 繁體中文 | machine translated (from [DokiOnjouji's pull request](https://github.com/Gin649/PSX-DS/pull/62)) |
+| 简体中文, 繁體中文 | machine translated (from [DokiOnjouji's pull request](https://github.com/kyannon/gba-ds/pull/62), made for GBA DS) |
 
 A machine-translated language says so in the Language list ("(machine translated)", in that language). It stays that way until a native speaker has gone through it. Wording that sounds odd, or is simply wrong, is likely: please report or fix it.
 

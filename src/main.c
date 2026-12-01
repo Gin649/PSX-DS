@@ -9,7 +9,6 @@
 #include "android.h"
 #include "config.h"
 #include "esde.h"
-#include "esinteg.h"
 #include "game.h"
 #include "library.h"
 #include "logo.h"
@@ -214,12 +213,8 @@ int main(int argc, char** argv) {
 		cfg.overlayMode = dir_has_png(path) ? OVM_CUSTOM : OVM_GENERATED;
 	}
 
-#ifndef __ANDROID__
-	/* keep EmulationStation's entry for PSX-DS current, if it's switched on */
-	es_integration_refresh(&cfg);
-	banana_integration_refresh();
-#else
-	/* and ES-DE's, on Android (ES-DE's RetroArch SAF mode may have changed) */
+#ifdef __ANDROID__
+	/* keep ES-DE's entry for PSX-DS current (ES-DE's RetroArch SAF mode may have changed) */
 	esde_integration_refresh();
 #endif
 

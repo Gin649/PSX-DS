@@ -2,9 +2,6 @@
 
 **Install**
 - [[Install on Android]]
-- [[Install on ROCKNIX]]
-- [[Install on BananaOS]]
-- [[Install on Stock Linux OS]]
 - [[Launching from Android frontends]]
 
 **Use**

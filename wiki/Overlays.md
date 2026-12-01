@@ -26,7 +26,7 @@ The settings are saved with your other pause-menu choices; in `psx-ds.cfg` they'
 
 ## Your own overlays
 
-Set **Overlays** to **Custom (in /overlays)** and put PNGs in `psx-ds/overlays/` (Android: `PSX-DS/overlays/`). A screen with no file of its own gets PSX-DS's bezel in its default colours. Each one is drawn over the whole screen, stretched to its size, so make it the screen's size (**1024×768** on the RG DS Plus, **640×480** on the RG DS) and leave it transparent where the picture should show. Like PSX-DS's own bezel, your overlays belong to a screen: `top` or `bottom`. Swapping screens doesn't move them, and **Which Screen** decides which screens have one.
+Set **Overlays** to **Custom (in /overlays)** and put PNGs in `PSX-DS/overlays/`. A screen with no file of its own gets PSX-DS's bezel in its default colours. Each one is drawn over the whole screen, stretched to its size, so make it the screen's size (**1024×768** on the RG DS Plus, **640×480** on the RG DS) and leave it transparent where the picture should show. Like PSX-DS's own bezel, your overlays belong to a screen: `top` or `bottom`. Swapping screens doesn't move them, and **Which Screen** decides which screens have one.
 
 A file's name is made of these parts, in this order, joined by dashes; only `<screen>` is needed:
 
@@ -52,20 +52,14 @@ For each screen the most specific file found is used, so a game's own overlay be
 
 For example, on an AYN Thor with Stretch and **Match screen aspect ratios**: on the top screen, `top-stretch-aspect.png` is used if you have it, then `top-aspect.png`, then `top-stretch.png`, then `top.png`.
 
-**With Screen Placement: Closest to Gap** (pause menu → Display) and Pixel Perfect or Full Width, the pictures sit against the hinge instead of in the middle, so an overlay made for a centred picture would cover part of the game. While that's on, every name above gets `-no_gap` at the end (`top-no_gap.png`, `bottom-integer-no_gap.png`, `<CODE>-top-fit-no_gap.png`...), and overlays without it are left alone; a screen with none of its `-no_gap` files gets the Generated bezel in its usual colours, which follows the picture. On the RG DS Plus, the transparent area is then x=32, y=128, 960×640 on the top screen and x=32, y=0, 960×640 on the bottom one with Pixel Perfect, and x=0, y=86 / y=0, 1024×682 with Full Width; on the RG DS, x=80, y=160 / y=0, 480×320, and x=0, y=54 / y=0, 640×426. With Zoom or Stretch the picture fills the screen's height and doesn't move, so the usual names are used.
+**With Screen Placement: Closest to Gap** (pause menu → Display) and Pixel Perfect or Full Width, the pictures sit against the hinge instead of in the middle, so an overlay made for a centred picture would cover part of the game. While that's on, every name above gets `-no_gap` at the end (`top-no_gap.png`, `bottom-integer-no_gap.png`, `<CODE>-top-fit-no_gap.png`...), and overlays without it are left alone; a screen with none of its `-no_gap` files gets the Generated bezel in its usual colours, which follows the picture. With Zoom or Stretch the picture fills the screen's height and doesn't move, so the usual names are used.
 
 Overlays named the old way still work: `primary` (the game's screen) and `secondary` (the second screen) in place of `top` and `bottom`, and these follow their picture when you swap screens. At each step, a `top` / `bottom` file is used first.
 
 - On the screen without the game, the overlay is drawn whatever that screen shows: the map, the HUD, the logo, or nothing.
 - An overlay is always drawn over its whole screen, whatever the screen shapes setting: make it the screen's own size (1920×1080 for the Thor's top screen), transparent where the picture goes.
 
-Areas to keep transparent, where the game or map picture is (the same for every game, since everything is shown at full PS1 size):
-
-| Scaling | RG DS Plus (1024×768) | RG DS (640×480) |
-|---|---|---|
-| Pixel Perfect (`integer`) | x=32, y=64, 960×640 | x=80, y=80, 480×320 |
-| Full Width (`fit`) | x=0, y=43, 1024×682 | x=0, y=27, 640×426 |
-| Zoom, Stretch | the whole screen | the whole screen |
+Areas to keep transparent, where the game or map picture is: the PS1 picture is 4:3 at every size, so its place depends only on your screen and the scaling. To find it, take a screenshot (pause menu → Take Screenshot) with **Overlays** off and the scaling you use, and make the overlay transparent where the picture is. With Zoom or Stretch the picture fills the whole screen.
 
 **With Screen shapes on** (screens of different shapes, such as the AYN Thor's 1920×1080 top screen over its 1240×1080 bottom one), the wider screen's picture goes in a smaller area first, and its scaling then works inside that area as it would on a whole screen:
 
