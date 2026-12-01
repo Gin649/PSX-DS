@@ -34,28 +34,17 @@ In PSX-DS's own menus, **Cross** selects and **Circle** goes back (**Confirm but
 - **Screens**: Swap Screens, the overlays, screen shapes and placement.
 - **Controls**: the buttons, as in Settings.
 - **Speed**: fast forward, Show FPS, Match Display Rate, Frame Buffer.
-- **Second screen** (the pin): **Record the map or menu button** (see below), **Forget the recorded screen**, and the map's settings.
+- **Second screen** (the pin): the second screen on or off, **Game stats** and **Map refresh**.
 
 Changes made here are for the game you're playing; Settings in the game list sets them for all games.
 
-## HUD pieces
+## The second screen
 
-The second screen can show parts of the game's own HUD (its health bars, counters, lives), live and in the game's own art: pause menu → **Second screen** → **Pick HUD pieces**, then drag a box round each piece on the paused picture (up to 4; **Undo**, **Clear**, **Done**). **Game stats** says where they go: **Over the map** puts them where they sit on the game screen, **Under the map** in a row below it. For now the HUD stays on the game's screen too. They're kept in `PSX-DS/screens/<disc ID>-hud.txt`, which can be shared. A game with HUD pieces shows them instead of its stats.
+Games with second-screen support show their own map or menu there, brought up to date every second from a hidden copy of the game (your game isn't paused or touched), and the game's own HUD (health bars, counters) moved off the game screen. Each game's setup is built into PSX-DS (see [[Supported games]]).
 
 ## Game stats
 
 For about 1,000 games, the second screen also shows a few of the game's numbers (money, health, lives, time...), read from the game as you play. Where each game keeps them comes from libretro's cheat lists, so some may be wrong or missing. **Game stats** on the pause menu's Second screen page puts them under the map, over its bottom edge, or turns them off, for this game or all games.
-
-## Putting a game's map or menu on the second screen
-
-Any game can show one of its own screens (its map, its pause menu, a status screen) on the second screen:
-
-1. Play to a spot where the screen you want can be opened.
-2. Open the pause menu, go to the **Second screen** page (the pin) and choose **Record the map or menu button**. The game carries on.
-3. Press the buttons that open that screen (up to 8 presses, for example **START**, then **Triangle** for the map), wait until it's fully up, then open the pause menu again.
-4. Close the screen in the game yourself and play on. The second screen now shows that screen, brought up to date every second (**Map refresh**) from a hidden copy of the game: your game isn't paused or touched.
-
-It's kept for that game (by its disc ID) in `PSX-DS/screens/<disc ID>.txt`, a small text file you can share: put someone else's in your `screens` folder and the game has it too. **Forget the recorded screen** takes it away. If the picture is the wrong screen, record it again from a spot where those buttons always open it.
 
 ## The quick bar
 

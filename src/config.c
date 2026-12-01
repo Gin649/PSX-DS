@@ -167,6 +167,7 @@ static bool set_option(Config* c, const char* key, const char* val) {
 	INT("rewind_seconds", rewindSeconds)
 	INT("map_interval", mapInterval)
 	INT("stats", stats)
+	INT("creator", creator)
 	INT("solar_level", solarLevel)
 	BOOL("ab_swap", abSwap)
 	STR("hotkey", hotkey)

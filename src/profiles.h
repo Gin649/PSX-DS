@@ -840,6 +840,8 @@ bool profile_user_has(const char* gameCode);
 /* the game's file <disc ID><suffix> (".txt", "-hud.txt"): the player's, else
  * the one built into PSX-DS (screens/ in the source); NULL if neither */
 FILE* profile_user_open(const char* gameCode, const char* suffix);
+/* creator mode (cfg.creator): the files in the folder are read; else only the built-in ones */
+void profile_user_creator(bool on);
 bool profile_builtin_has(const char* gameCode, const char* suffix);
 /* a file of the game's in that folder: <dir>/<disc ID><suffix> */
 void profile_user_file(const char* gameCode, const char* suffix, char* out, size_t n);

@@ -57,6 +57,7 @@ typedef struct Config {
 	bool fastForward;  /* hold R2 to fast-forward */
 	bool matchDisplay; /* run at the display's refresh rate (if close to the PS1's) instead of 59.73 Hz */
 	int mapInterval;   /* frames between periodic map refreshes */
+	int creator;       /* creator mode (psx-ds.cfg only): the second screens' setup rows, and its own files in PSX-DS/screens used */
 	int stats;         /* the game's numbers on the second screen (stats.c): 0 off, 1 under the map, 2 over it */
 	int solarLevel;    /* the sunlight a sun sensor (Boktai) reads, 0-10 */
 	bool abSwap;       /* PS1 A on the bottom face button instead of the right one */

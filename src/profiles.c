@@ -154,10 +154,15 @@ bool profile_builtin_has(const char* code, const char* suffix) {
 	return builtin_text(code, suffix) != NULL;
 }
 
+static bool creator;
+void profile_user_creator(bool on) {
+	creator = on;
+}
+
 FILE* profile_user_open(const char* code, const char* suffix) {
 	char path[1100];
 	snprintf(path, sizeof(path), "%s/%s%s", userDir, code, suffix);
-	FILE* f = userDir[0] ? fopen(path, "r") : NULL;
+	FILE* f = creator && userDir[0] ? fopen(path, "r") : NULL; /* (players: only the built-in ones) */
 	if (f) return f;
 	const char* t = builtin_text(code, suffix);
 	return t ? fmemopen((void*) t, strlen(t), "r") : NULL;

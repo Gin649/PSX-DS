@@ -43,9 +43,12 @@ of GBA DS's name is gone.
   `screens/<ID>-hud.txt` (`hud = x,y,w,h ...`). Next: hide them on the top screen with a
   SwanStation GPU hook (save what's under a primitive drawn inside a box, keep its pixels
   for the second screen, put back what was under it).
+- Creator mode (`creator = 1` in psx-ds.cfg; docs/CREATING.md): only then the setup rows
+  (Find screens for me: game.c find_*, Record, Forget, Pick HUD pieces) and PSX-DS/screens
+  files are read (profile_user_creator); players get only the built-in ones.
 - Built-in setups for all players: `screens/*.txt` in the repo (the owner's files from
   PSX-DS/screens on the Thor), embedded by tools/embed_screens.py into src/screens_data.c
-  (Makefile and build-android.sh run it); profile_user_open reads the player's file, else
+  (Makefile and build-android.sh run it); profile_user_open reads the creator's file, else
   the built-in one. The HUD file's `place = under|over` is the game's default placement.
 - Keys: K_A right (Circle), K_B bottom (Cross), K_X top (Triangle), K_Y left
   (Square), L/R, L2/R2, L3/R3.

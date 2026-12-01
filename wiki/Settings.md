@@ -63,10 +63,8 @@ Every setting can also be written in `PSX-DS/psx-ds.cfg` as a `key = value` line
 
 | Setting | What it does |
 |---|---|
-| Record the map or menu button | (Pause menu only.) Records the buttons that open the game's map or menu; see Playing. |
-| Forget the recorded screen | (Pause menu only.) Takes the recorded screen away. |
 | Second screen (`map`) | Off: every game plays on one screen. |
-| Game stats (`stats`) | Where the HUD pieces (see Playing) or the stats go: **Under the map**, **Over the map** (over its bottom edge; also where there's no room under it) or **Off**: money, health, lives and such, for the games PSX-DS knows (about 1,000, from libretro's cheat lists). Set it for one game in the pause menu. |
+| Game stats (`stats`) | Where the game's HUD or its stats go: **Under the map**, **Over the map** (over its bottom edge; also where there's no room under it) or **Off**: money, health, lives and such, for the games PSX-DS knows (about 1,000, from libretro's cheat lists). Set it for one game in the pause menu. |
 | Map refresh (`map_interval`) | How often the map is brought up to date. Shorter can make the sound crackle on a slow device. |
 
 ## Folders (Android)

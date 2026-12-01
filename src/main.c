@@ -186,6 +186,7 @@ int main(int argc, char** argv) {
 		if (slash && slash[1]) snprintf(slash + 1, sizeof(screens) - (size_t) (slash + 1 - screens), "screens");
 		else snprintf(screens, sizeof(screens), "screens");
 		profile_user_dir(screens);
+		profile_user_creator(cfg.creator != 0);
 		emu_set_option("swanstation_CPU_FastmemMode", "LUT");
 		emu_set_option("swanstation_GPU_Renderer", "Software");
 		emu_set_option("swanstation_Display_ShowOSDMessages", "false");

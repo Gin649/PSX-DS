@@ -3584,6 +3584,9 @@ static void draw_rows_page(int scr, const MenuGeom* mg) {
 			} else if (!strcmp(key, "@ss_forget")) {
 				label = tr("Forget the recorded screen");
 				help = N_("This game's second screen goes back to nothing");
+			} else if (!strcmp(key, "@ss_find")) {
+				label = tr("Find screens for me");
+				help = N_("A copy of the game tries the usual buttons from here and shows every menu that opens: tap the one for the second screen");
 			} else if (!strcmp(key, "@hud_pick")) {
 				label = tr("Pick HUD pieces");
 				help = N_("Box the game's own health bars and counters: the second screen shows them live (where: Game stats)");
@@ -3829,6 +3832,225 @@ static void hud_pick_pointer(const Pointer* p) {
 	}
 }
 
+/* ---- Find screens for me (creator mode): from this moment, a copy of the
+ * game tries the usual buttons (and START or SELECT, then another) and keeps
+ * every screen that opens which differs from the game left alone; tapping
+ * one records its buttons as the game's screen (as Record does). */
+static void ss_switch(const char* rom, const char* code);
+#define FIND_MAX 8
+#define FIND_TW 160
+#define FIND_TH 120
+typedef struct { uint32_t k1, k2; const char* name; } FindTry;
+static const FindTry findTries[] = {
+	{ K_START, 0, "START" }, { K_SELECT, 0, "SELECT" }, { K_X, 0, "Triangle" }, { K_Y, 0, "Square" },
+	{ K_A, 0, "Circle" }, { K_B, 0, "Cross" }, { K_L, 0, "L1" }, { K_R, 0, "R1" }, { K_L2, 0, "L2" }, { K_R2, 0, "R2" },
+	{ K_START, K_X, "START, Triangle" }, { K_START, K_Y, "START, Square" }, { K_START, K_A, "START, Circle" },
+	{ K_START, K_B, "START, Cross" }, { K_START, K_R, "START, R1" }, { K_START, K_L, "START, L1" },
+	{ K_SELECT, K_X, "SELECT, Triangle" }, { K_SELECT, K_Y, "SELECT, Square" }, { K_SELECT, K_A, "SELECT, Circle" },
+	{ K_SELECT, K_B, "SELECT, Cross" },
+};
+#define N_FIND_TRIES ((int) (sizeof(findTries) / sizeof(*findTries)))
+static struct {
+	int state; /* 0 off, 1 searching, 2 choosing */
+	pthread_t th;
+	volatile bool done, cancel;
+	volatile int progress;
+	void* start;
+	int n;
+	int tryOf[FIND_MAX], wait[FIND_MAX];
+	uint32_t thumb[FIND_MAX][FIND_TW * FIND_TH];
+	SDL_Texture* tex[FIND_MAX][2];
+	const char* err;
+} find;
+
+static void find_thumb(const Emu* e, uint32_t* out) {
+	for (int y = 0; y < FIND_TH; ++y)
+		for (int x = 0; x < FIND_TW; ++x) out[y * FIND_TW + x] = e->fb[(y * SCREEN_H / FIND_TH) * SCREEN_W + x * SCREEN_W / FIND_TW] | 0xFF000000u;
+}
+
+/* the share of pixels (in hundredths) that differ clearly */
+static int find_diff(const uint32_t* a, const uint32_t* b) {
+	int n = 0;
+	for (int i = 0; i < FIND_TW * FIND_TH; ++i) {
+		int d = 0;
+		for (int c = 0; c < 24; c += 8) d += abs((int) ((a[i] >> c) & 0xFF) - (int) ((b[i] >> c) & 0xFF));
+		n += d > 48;
+	}
+	return n * 100 / (FIND_TW * FIND_TH);
+}
+
+/* runs until the picture holds still (at most 120 frames); the frames waited,
+ * or -1 if it never did (still playing: no menu opened) */
+static int find_settle(Emu* t, uint32_t* thumb) {
+	/* still: the same picture as 10 frames before, twice running (slow
+	 * motion, such as a turning camera, isn't still over 10 frames) */
+	static uint32_t prev[FIND_TW * FIND_TH];
+	int still = 0, f;
+	for (f = 1; f <= 120 && still < 2; ++f) {
+		emu_frame(t, 0);
+		if (f % 10) continue;
+		find_thumb(t, thumb);
+		if (f >= 20 && find_diff(prev, thumb) <= 1) ++still;
+		else still = 0;
+		memcpy(prev, thumb, sizeof(prev));
+	}
+	return still >= 2 ? f : -1;
+}
+
+static void find_press(Emu* t, uint32_t k) {
+	for (int f = 0; f < 6; ++f) emu_frame(t, k);
+}
+
+static void* find_worker(void* arg) {
+	(void) arg;
+	Emu t;
+	memset(&t, 0, sizeof(t));
+	if (!emu_open(&t, romPath, NULL, false)) {
+		find.err = "couldn't start the hidden copy";
+		find.done = true;
+		return NULL;
+	}
+	static uint32_t ref[FIND_TW * FIND_TH], cur[FIND_TW * FIND_TH];
+	/* the game left alone, for as long as a try takes */
+	emu_state_load(&t, find.start);
+	for (int f = 0; f < 100; ++f) emu_frame(&t, 0);
+	find_thumb(&t, ref);
+	for (int i = 0; i < N_FIND_TRIES && !find.cancel && find.n < FIND_MAX; ++i) {
+		find.progress = i;
+		emu_state_load(&t, find.start);
+		emu_frame(&t, 0);
+		find_press(&t, findTries[i].k1);
+		int w = find_settle(&t, cur);
+		if (w >= 0 && findTries[i].k2) {
+			find_press(&t, findTries[i].k2);
+			w = find_settle(&t, cur);
+		}
+		if (w < 0 || find_diff(cur, ref) < 25) continue; /* (nothing opened: the game as it was) */
+		bool seen = false;
+		for (int j = 0; j < find.n && !seen; ++j) seen = find_diff(cur, find.thumb[j]) < 8;
+		if (seen) continue;
+		memcpy(find.thumb[find.n], cur, sizeof(cur));
+		find.tryOf[find.n] = i, find.wait[find.n] = SDL_min(w, 60);
+		++find.n;
+	}
+	emu_close(&t);
+	find.done = true;
+	return NULL;
+}
+
+static void find_start(void) {
+	if (!strcmp(emu.gameCode, GAME_CODE_NONE)) {
+		snprintf(menuNote, sizeof(menuNote), "%s", tr("This disc's ID can't be read, so its screen can't be kept"));
+		return;
+	}
+	free(find.start);
+	find.start = malloc(emu_state_size(&emu));
+	if (!find.start || !emu_state_save(&emu, find.start)) return;
+	/* (the hidden copy's core is the one the search uses) */
+	mapcap_destroy(mc);
+	mc = NULL;
+	find.n = 0, find.progress = 0, find.err = NULL;
+	find.done = find.cancel = false;
+	find.state = 1;
+	if (pthread_create(&find.th, NULL, find_worker, NULL)) {
+		find.state = 0;
+		ss_switch(romPath, emu.gameCode);
+	}
+}
+
+static void find_close(const char* note) {
+	if (find.state == 1) {
+		find.cancel = true;
+		pthread_join(find.th, NULL);
+	}
+	for (int i = 0; i < FIND_MAX; ++i)
+		for (int v = 0; v < 2; ++v)
+			if (find.tex[i][v]) SDL_DestroyTexture(find.tex[i][v]), find.tex[i][v] = NULL;
+	find.state = 0;
+	ss_switch(romPath, emu.gameCode); /* (the hidden copy back, with whatever the game has now) */
+	if (note) snprintf(menuNote, sizeof(menuNote), "%s", note);
+}
+
+static void find_pick(int i) {
+	const FindTry* t = &findTries[find.tryOf[i]];
+	MacroStep steps[3];
+	int n = 0;
+	steps[n++] = (MacroStep) { t->k1, 6 };
+	if (t->k2) {
+		steps[n++] = (MacroStep) { 0, 40 };
+		steps[n++] = (MacroStep) { t->k2, 6 };
+	}
+	bool ok = profile_user_save(emu.gameCode, steps, n, find.wait[i]);
+	fprintf(stderr, "second screen: found %s\n", t->name);
+	find_close(ok ? tr("Kept: the second screen shows it from now on") : tr("Couldn't save the screen"));
+}
+
+static SDL_Rect find_cell(int scr, int i, SDL_Rect* none) {
+	SDL_Rect r = screens[scr].rect;
+	float px = ui_px(scr);
+	int pad = px * 4, bh = px * 16;
+	if (none) *none = (SDL_Rect) { pad, r.h - pad - bh, r.w - pad * 2, bh };
+	int top = px * 16, cols = 2, rows = SDL_clamp((find.n + 1) / 2, 1, 4);
+	int cw = (r.w - pad * 3) / cols, ch = (r.h - top - bh - pad * 3) / rows;
+	int tw = cw, th = tw * 3 / 4;
+	if (th > ch - px * 8) th = ch - px * 8, tw = th * 4 / 3;
+	return (SDL_Rect) { pad + (i % cols) * (cw + pad) + (cw - tw) / 2, top + (i / cols) * ch, tw, th };
+}
+
+static void draw_find(int scr) {
+	SDL_Rect r = screens[scr].rect;
+	float px = ui_px(scr);
+	int cap = px * 5, rad = px * 3;
+	ui_fill(scr, (SDL_Rect) { 0, 0, r.w, r.h }, (SDL_Color) { 10, 12, 24, 255 });
+	if (find.state == 1 && find.done) {
+		pthread_join(find.th, NULL);
+		if (find.err || !find.n) {
+			find_close(find.err ? find.err : tr("No menu opened with the usual buttons: record it yourself"));
+			return;
+		}
+		for (int i = 0; i < find.n; ++i)
+			for (int v = 0; v < nViews; ++v) {
+				find.tex[i][v] = SDL_CreateTexture(views[v].ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, FIND_TW, FIND_TH);
+				if (find.tex[i][v]) SDL_UpdateTexture(find.tex[i][v], NULL, find.thumb[i], FIND_TW * 4);
+			}
+		find.state = 2;
+	}
+	SDL_Rect none;
+	find_cell(scr, 0, &none);
+	if (find.state == 1) {
+		char m[120];
+		snprintf(m, sizeof(m), tr("Looking for the game's menus: %d of %d"), find.progress + 1, N_FIND_TRIES);
+		ui_font_text(scr, TF_BOLD, r.w / 2, r.h / 2, cap, m, C_TEXT, 0);
+		ui_fill_round(scr, none, C_BTN, rad);
+		ui_font_text(scr, TF_BOLD, none.x + none.w / 2, none.y + none.h / 2, cap, tr("Cancel"), C_TEXT, 0);
+		return;
+	}
+	ui_font_text(scr, TF_BOLD, r.w / 2, px * 8, cap, tr("Tap the screen to show on the second screen"), C_TEXT, 0);
+	for (int i = 0; i < find.n; ++i) {
+		SDL_Rect c = find_cell(scr, i, NULL);
+		ui_image(scr, find.tex[i], FIND_TW, FIND_TH, "stretch", &c);
+		ui_font_text(scr, TF_BOLD, c.x + c.w / 2, c.y + c.h + px * 4, cap * 3 / 4, findTries[find.tryOf[i]].name, C_DIS, 0);
+	}
+	ui_fill_round(scr, none, C_BTN, rad);
+	ui_font_text(scr, TF_BOLD, none.x + none.w / 2, none.y + none.h / 2, cap, tr("None of these"), C_TEXT, 0);
+}
+
+static void find_pointer(const Pointer* p) {
+	if (p->kind != 1 || p->screen != ui_touch_screen()) return;
+	SDL_Rect none;
+	find_cell(p->screen, 0, &none);
+	if (in_rect(none, p->x, p->y)) {
+		find_close(find.state == 1 ? tr("Search called off") : NULL);
+		return;
+	}
+	if (find.state != 2) return;
+	for (int i = 0; i < find.n; ++i)
+		if (in_rect(find_cell(p->screen, i, NULL), p->x, p->y)) {
+			find_pick(i);
+			return;
+		}
+}
+
 static void draw_menu(void) {
 	static SDL_Texture* shoulderTex[2][2]; /* L1, R1 prompts, per view */
 	static int shoulderW, shoulderH;
@@ -3873,6 +4095,11 @@ static void draw_menu(void) {
 			int o = ui_other_screen();
 			draw_paused_label(o);
 		}
+		return;
+	}
+	if (find.state) {
+		draw_find(scr);
+		if (nScreens > 1) draw_paused_label(ui_other_screen());
 		return;
 	}
 	if (hudPickOpen) {
@@ -7828,6 +8055,10 @@ static void row_change(const char* key, int dir, bool all) {
 		rec_forget();
 		return;
 	}
+	if (!strcmp(key, "@ss_find")) {
+		find_start();
+		return;
+	}
 	if (!strcmp(key, "@hud_pick")) {
 		if (!strcmp(emu.gameCode, GAME_CODE_NONE)) {
 			snprintf(menuNote, sizeof(menuNote), "%s", tr("This disc's ID can't be read, so its HUD can't be kept"));
@@ -8421,9 +8652,12 @@ static enum GameExit game_run_inner(Config* c, const char* rom, bool fromLibrary
 	ROW(PG_SPEED, "fast_forward");
 	ROW(PG_SPEED, "save_on_quit");
 	ROW(PG_SPEED, "auto_load");
-	ROW(PG_MAP, "@ss_record");
-	ROW(PG_MAP, "@ss_forget");
-	ROW(PG_MAP, "@hud_pick");
+	if (cfg->creator) { /* (making the built-in second screens: docs/CREATING.md) */
+		ROW(PG_MAP, "@ss_find");
+		ROW(PG_MAP, "@ss_record");
+		ROW(PG_MAP, "@ss_forget");
+		ROW(PG_MAP, "@hud_pick");
+	}
 	ROW(PG_MAP, "map");
 	ROW(PG_MAP, "stats");
 	ROW(PG_MAP, "map_interval");
@@ -8845,6 +9079,10 @@ static enum GameExit game_run_inner(Config* c, const char* rom, bool fromLibrary
 				}
 				continue;
 			}
+			if (find.state) {
+				find_pointer(&p);
+				continue;
+			}
 			if (hudPickOpen) {
 				hud_pick_pointer(&p);
 				continue;
@@ -9100,6 +9338,8 @@ static enum GameExit game_run_inner(Config* c, const char* rom, bool fromLibrary
 			else if (btn_pressed(B_A)) pick_close(true);
 			else if (btn_pressed(B_B)) pick_close(false);
 			else if (btn_pressed(B_START)) pick_close(true), ovl_close_all(), menuOpen = false;
+		} else if (menuOpen && find.state) {
+			if (btn_pressed(B_B)) find_close(find.state == 1 ? tr("Search called off") : NULL);
 		} else if (menuOpen && hudPickOpen) {
 			if (btn_pressed(B_A) || btn_pressed(B_B)) hud_pick_done();
 			else if (btn_pressed(B_X) && nHudBox) --nHudBox;
