@@ -3,14 +3,14 @@
 
     tools/make_brand.py [FONT.ttf]
 
-The logo and button prompts are set in Jost Bold Italic (assets/fonts, OFL)
+The logo and button prompts are set in Exo 2 ExtraBold Italic (assets/fonts, OFL)
 unless another font is given. Outputs:
 
     assets/brand/psx-ds-logo.png        full-size logo (transparent)
     assets/brand/psx-ds-logo-1024.png   1024 px wide
     src/brand_data.c                    PNGs used by the app, as byte arrays
 
-Menu and other UI text isn't here: the app draws it in Jost (assets/fonts,
+Menu and other UI text isn't here: the app draws it in Exo 2 (assets/fonts,
 embedded by tools/embed_fonts.py).
 
 Needs Pillow.
@@ -189,7 +189,7 @@ def png_bytes(img):
 def main():
     if len(sys.argv) > 2:
         sys.exit(__doc__)
-    futura = sys.argv[1] if len(sys.argv) == 2 else os.path.join(ROOT, "assets", "fonts", "Jost-700-BoldItalic.ttf")
+    futura = sys.argv[1] if len(sys.argv) == 2 else os.path.join(ROOT, "assets", "fonts", "Exo2-800-ExtraBoldItalic.ttf")
     full = logo(futura)
     out = os.path.join(ROOT, "assets", "brand")
     os.makedirs(out, exist_ok=True)

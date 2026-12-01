@@ -107,11 +107,11 @@ cp README.md "$PKG/README.md"
 mkdir -p "$PKG/licenses"
 cp LICENSE "$PKG/licenses/PSX-DS-LICENSE.txt"
 cp "$DEPS/swanstation/LICENSE" "$PKG/licenses/SwanStation-LICENSE.txt"
-cp assets/fonts/Jost-OFL.txt "$PKG/licenses/Jost-OFL.txt"
+cp assets/fonts/Exo2-OFL.txt "$PKG/licenses/Exo2-OFL.txt"
 cp third_party/rcheevos/LICENSE "$PKG/licenses/rcheevos-LICENSE.txt"
 cp third_party/libwebp/COPYING "$PKG/licenses/libwebp-COPYING.txt"
 cp third_party/libwebp/PATENTS "$PKG/licenses/libwebp-PATENTS.txt"
-printf "PSX-DS %s is free software under the GNU General Public License, version 3 only (PSX-DS-LICENSE.txt).\nIt is a modified version of GBA DS (c) kyannon: https://github.com/kyannon/gba-ds\nPlayStation emulation: SwanStation (c) its authors, GPL-3.0 (SwanStation-LICENSE.txt): https://github.com/libretro/swanstation (commit %s)\nzlib (c) Jean-loup Gailly and Mark Adler, zlib licence.\nIts text is set in Jost (c) The Jost Project Authors, SIL Open Font License 1.1 (Jost-OFL.txt).\nRetroAchievements support: rcheevos (c) RetroAchievements, MIT (rcheevos-LICENSE.txt), %s.\nWebP images: libwebp (c) Google Inc., BSD 3-clause (libwebp-COPYING.txt, libwebp-PATENTS.txt), v1.6.0.\nPSX-DS source: https://github.com/Gin649/PSX-DS\n" "$VERSION" "$SWAN_COMMIT" "$(tail -1 third_party/rcheevos/VERSION)" > "$PKG/licenses/README.txt"
+printf "PSX-DS %s is free software under the GNU General Public License, version 3 only (PSX-DS-LICENSE.txt).\nIt is a modified version of GBA DS (c) kyannon: https://github.com/kyannon/gba-ds\nPlayStation emulation: SwanStation (c) its authors, GPL-3.0 (SwanStation-LICENSE.txt): https://github.com/libretro/swanstation (commit %s)\nzlib (c) Jean-loup Gailly and Mark Adler, zlib licence.\nIts text is set in Exo 2 (c) The Exo 2 Project Authors, SIL Open Font License 1.1 (Exo2-OFL.txt).\nRetroAchievements support: rcheevos (c) RetroAchievements, MIT (rcheevos-LICENSE.txt), %s.\nWebP images: libwebp (c) Google Inc., BSD 3-clause (libwebp-COPYING.txt, libwebp-PATENTS.txt), v1.6.0.\nPSX-DS source: https://github.com/Gin649/PSX-DS\n" "$VERSION" "$SWAN_COMMIT" "$(tail -1 third_party/rcheevos/VERSION)" > "$PKG/licenses/README.txt"
 # two copies of the core: the game and the hidden copy each load their own (emu.c)
 mkdir -p "$PKG/cores"
 for c in a b; do

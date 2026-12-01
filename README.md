@@ -21,4 +21,4 @@ You need a PS1 BIOS (such as `scph5501.bin`) for most games; without one, SwanSt
 
 ## Licence
 
-GPL-3.0 only (see LICENSE), as GBA DS is. PSX-DS is a modified version of GBA DS (c) kyannon. SwanStation (c) its authors, GPL-3.0. SDL2 (zlib licence), Jost (SIL OFL), rcheevos (MIT) and libwebp (BSD) keep their own licences.
+GPL-3.0 only (see LICENSE), as GBA DS is. PSX-DS is a modified version of GBA DS (c) kyannon. SwanStation (c) its authors, GPL-3.0. SDL2 (zlib licence), Exo 2 (SIL OFL), rcheevos (MIT) and libwebp (BSD) keep their own licences.

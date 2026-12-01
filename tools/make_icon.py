@@ -2,7 +2,7 @@
 """Renders the square PSX-DS icon: two stacked rounded screens with a glass
 sheen, lettered in the logo's style (GBA on the top screen, DS on the bottom).
 
-    tools/make_icon.py [FONT.ttf] [OUT.png]   (font: Jost Bold Italic from assets/fonts)
+    tools/make_icon.py [FONT.ttf] [OUT.png]   (font: Exo 2 ExtraBold Italic from assets/fonts)
 
 Default output: assets/brand/psx-ds-icon.png (1024x1024, very light purple background). Needs Pillow.
 """
@@ -112,7 +112,7 @@ def place(canvas, img, box, fill=0.78):
 
 
 def main():
-    futura = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "assets", "fonts", "Jost-700-BoldItalic.ttf")
+    futura = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "assets", "fonts", "Exo2-800-ExtraBoldItalic.ttf")
     out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "assets", "brand", "psx-ds-icon.png")
 
     img = Image.new("RGBA", (S, S), BACKGROUND)
