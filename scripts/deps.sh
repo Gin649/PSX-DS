@@ -9,4 +9,11 @@ fetch_swanstation() {
 		git clone https://github.com/libretro/swanstation.git "$1/swanstation"
 		git -C "$1/swanstation" checkout "$SWAN_COMMIT"
 	fi
+	# PSX-DS's changes (patches/swanstation-psxds.patch: the HUD taken off the
+	# picture), once
+	local patch
+	patch="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/patches/swanstation-psxds.patch"
+	if ! git -C "$1/swanstation" apply --reverse --check "$patch" 2>/dev/null; then
+		git -C "$1/swanstation" apply "$patch"
+	fi
 }

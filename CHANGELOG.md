@@ -7,8 +7,8 @@
 - Controls for a PlayStation pad: every button reaches the game by position (Circle right, Cross bottom, Triangle top, Square left, L1/R1, L2/R2, L3/R3), each one remappable in Settings > Controls.
 - A DualShock with both analog sticks (Settings > Controls > Controller): analog on from the start, or switched with L1 + R1 + L3 + R3 for games that don't like it, or the first digital pad.
 - Menus: Cross selects and Circle goes back (Confirm button: Circle, for the Japanese way). Button prompts and menu text show PlayStation buttons.
-- Second screens set up per game and built into PSX-DS, the same for every player: the game's map or menu (from a hidden copy of the game) and its own HUD pieces, live.
-- Creator mode (`creator = 1` in psx-ds.cfg, docs/CREATING.md) for making them: **Find screens for me** (a hidden copy tries the usual buttons and shows every menu that opens), **Record the map or menu button**, **Pick HUD pieces**.
+- Second screens set up per game and built into PSX-DS, the same for every player: the game's map or menu (from a hidden copy of the game) and its own HUD pieces, live, taken off the game's screen so it's a true two-screen game (SwanStation is patched for this: the HUD is drawn to a layer of its own).
+- Creator mode (`creator = 1` in psx-ds.cfg, docs/CREATING.md) for making them: **Find screens for me** (a hidden copy tries the usual buttons and shows every menu that opens), **Record the map or menu button**, **Pick HUD pieces** (which suggests the boxes: the pieces the game draws last, at the same place every frame).
 - Game stats on the second screen: money, health, lives and such for about 1,000 games, read from the game as it plays (where to look comes from libretro's cheat lists, CC BY-SA 4.0). Settings > Second screen > Game stats: under the map, over it, or off, for each game or all games.
 - PSX-DS reads each disc's ID (such as SLUS-00067) from .cue, .bin, .iso, .chd, .pbp and .m3u files, so settings, cheats and (soon) second screens can be per game.
 - Android only: the ROCKNIX, BananaOS and Linux ports are removed (the desktop build stays, for development).

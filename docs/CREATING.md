@@ -23,7 +23,12 @@ then in the pause menu, Second screen:
    another) from this moment and shows every menu that opened. Tap the map or
    pause menu. If it finds nothing, use **Record the map or menu button**:
    press the buttons yourself, then open the pause menu again.
-2. **Pick HUD pieces**: drag a box round each part of the HUD (up to 4).
+2. **Pick HUD pieces**: PSX-DS suggests boxes (the pieces the game draws last,
+   at the same place every frame, while you stand still); check them, Undo or
+   Clear to change, drag your own (up to 4). Done takes the HUD off the game's
+   screen: everything the game draws wholly inside a box goes to the second
+   screen instead. A box should hold only HUD: anything of the game's world
+   drawn wholly inside it goes too.
 3. **Game stats**: where the pieces go for this game (Under the map, Over the
    map); it's saved with them when you press Done in Pick HUD pieces.
 4. Play a little: check the second screen updates and shows the right thing

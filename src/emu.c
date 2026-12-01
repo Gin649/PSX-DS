@@ -64,6 +64,11 @@ typedef struct Slot {
 	void (*get_system_av_info)(struct retro_system_av_info*);
 	void (*cheat_reset)(void);
 	void (*cheat_set)(unsigned, bool, const char*);
+	/* PSX-DS's own (patches/swanstation-psxds.patch): the HUD off the picture */
+	void (*hud_set)(const int*, int);
+	int (*hud_get)(const uint32_t**, unsigned*, unsigned*, unsigned*, unsigned*);
+	void (*prims)(int);
+	int (*prims_get)(const int**, unsigned*, unsigned*);
 
 	unsigned pixfmt;
 	uint16_t keys; /* libretro joypad bits */
@@ -365,6 +370,10 @@ static Slot* slot_take(Emu* e) {
 	SYM(unload_game); SYM(run); SYM(reset); SYM(serialize_size); SYM(serialize);
 	SYM(unserialize); SYM(get_memory_data); SYM(get_memory_size);
 	SYM(get_system_av_info); SYM(cheat_reset); SYM(cheat_set);
+	*(void**) &s->hud_set = dlsym(s->handle, "psxds_hud_set"); /* (optional: a core without the patch keeps its HUD) */
+	*(void**) &s->hud_get = dlsym(s->handle, "psxds_hud_get");
+	*(void**) &s->prims = dlsym(s->handle, "psxds_prims");
+	*(void**) &s->prims_get = dlsym(s->handle, "psxds_prims_get");
 
 	pthread_mutex_init(&s->audioLock, NULL);
 	s->owner = e;
@@ -553,6 +562,9 @@ void emu_close(Emu* e) {
 	}
 	free(e->fb);
 	e->fb = NULL;
+	free(e->hudFb);
+	e->hudFb = NULL;
+	e->nHudBoxes = 0;
 	e->core = NULL;
 }
 
@@ -593,6 +605,53 @@ static void run(Emu* e, uint32_t keys, int av) {
 	s->av = av;
 	s->run();
 	e->frames++;
+	if (e->nHudBoxes && e->hudFb && s->hud_get) {
+		/* the HUD layer, where the frame shown is in VRAM, into hudFb's boxes */
+		const uint32_t* layer;
+		unsigned l, t, w, h;
+		if (!s->hud_get(&layer, &l, &t, &w, &h) || !w || !h) return;
+		for (int b = 0; b < e->nHudBoxes; ++b) {
+			const int* r = &e->hudBoxes[b * 4];
+			for (int y = r[1]; y < r[1] + r[3] && y < SCREEN_H; ++y) {
+				unsigned vy = (t + (unsigned) y * h / SCREEN_H) % 512;
+				for (int x = r[0]; x < r[0] + r[2] && x < SCREEN_W; ++x) {
+					uint32_t v = layer[vy * 1024 + (l + (unsigned) x * w / SCREEN_W) % 1024];
+					uint32_t out = 0;
+					if (v & 0x10000u) {
+						unsigned rr = v & 31, gg = (v >> 5) & 31, bb = (v >> 10) & 31;
+						out = (rr << 3 | rr >> 2) | (gg << 3 | gg >> 2) << 8 | (bb << 3 | bb >> 2) << 16 | 0xFF000000u;
+					}
+					e->hudFb[y * SCREEN_W + x] = out;
+				}
+			}
+		}
+	}
+}
+
+bool emu_prims(Emu* e, bool on) {
+	Slot* s = S(e);
+	if (!s || !s->prims) return false;
+	s->prims(on);
+	return true;
+}
+
+int emu_prims_get(Emu* e, const int** list, unsigned* w, unsigned* h) {
+	Slot* s = S(e);
+	return s && s->prims_get ? s->prims_get(list, w, h) : 0;
+}
+
+bool emu_hud_set(Emu* e, const int* xywh, int n) {
+	Slot* s = S(e);
+	if (n > 8) n = 8;
+	e->nHudBoxes = 0;
+	if (s && s->hud_set) s->hud_set(xywh, n);
+	if (!s || !s->hud_set || n <= 0) return false;
+	if (!e->hudFb) e->hudFb = calloc((size_t) SCREEN_W * SCREEN_H, sizeof(uint32_t));
+	if (!e->hudFb) return false;
+	memset(e->hudFb, 0, (size_t) SCREEN_W * SCREEN_H * sizeof(uint32_t));
+	memcpy(e->hudBoxes, xywh, sizeof(int) * 4 * (size_t) n);
+	e->nHudBoxes = n;
+	return true;
 }
 
 void emu_frame(Emu* e, uint32_t keys) { run(e, keys, e->audio ? 3 : 1); }

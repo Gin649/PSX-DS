@@ -47,6 +47,11 @@ static void rec_add(uint32_t keys); /* (recording a second screen: below) */
 static SDL_Rect hudBox[HUD_PIECES];
 static int nHudBox;
 static int hudPlace; /* the file's place: 1 under the map, 2 over it, 0 not said */
+/* the HUD taken off the game's picture (emu_hud_set: the core draws it into
+ * emu.hudFb), so it's only on the second screen */
+static bool hudRemoved;
+static SDL_Texture* hudLayerTex[2];
+static void hud_apply(void);
 static bool hud_save(const char* code);
 #endif
 
@@ -3784,10 +3789,12 @@ static void draw_hud_pick(int scr) {
 	int rad = px * 3, t = SDL_max(2, (int) (px / 2));
 	ui_fill(scr, (SDL_Rect) { 0, 0, r.w, r.h }, (SDL_Color) { 10, 12, 24, 255 });
 	ui_image(scr, gameTex, SCREEN_W, SCREEN_H, "stretch", &g.frame);
+	if (hudRemoved && hudLayerTex[0]) ui_image(scr, hudLayerTex, SCREEN_W, SCREEN_H, "stretch", &g.frame); /* (the HUD that's off the picture, back on it here) */
 	for (int i = 0; i < nHudBox; ++i) outline(scr, hud_to_screen(&g, hudBox[i]), t, C_GOLD);
 	if (hudDragging && hudDrag.w > 0 && hudDrag.h > 0) outline(scr, hud_to_screen(&g, hudDrag), t, C_TEXT);
 	char note[160];
-	if (nHudBox < HUD_PIECES) snprintf(note, sizeof(note), tr("Drag a box round each part of the HUD to show on the second screen (%d of %d)"), nHudBox, HUD_PIECES);
+	if (menuNote[0]) snprintf(note, sizeof(note), "%s", menuNote);
+	else if (nHudBox < HUD_PIECES) snprintf(note, sizeof(note), tr("Drag a box round each part of the HUD to show on the second screen (%d of %d)"), nHudBox, HUD_PIECES);
 	else snprintf(note, sizeof(note), "%s", tr("That's 4 pieces: Undo to change one, or Done"));
 	int nc = g.cap * 4 / 5;
 	while (nc > px * 3 && ui_font_width(TF_BOLD, nc, note) > r.w - px * 8) --nc;
@@ -3800,9 +3807,89 @@ static void draw_hud_pick(int scr) {
 	}
 }
 
+/* The HUD, found: from this moment, a copy of the game runs a second and a
+ * half untouched, and the pieces drawn in the last third of every frame, at
+ * the same place in nearly every frame and small, are the HUD; those near
+ * each other make a box (the biggest groups first). The number of boxes. */
+static void ss_switch(const char* rom, const char* code);
+typedef struct { int x, y, w, h, n; } HudCand;
+static int hud_suggest(SDL_Rect out[HUD_PIECES]) {
+	void* st = malloc(emu_state_size(&emu));
+	if (!st || !emu_state_save(&emu, st)) return free(st), 0;
+	mapcap_destroy(mc); /* (its copy of the core is the one this uses) */
+	mc = NULL;
+	Emu t;
+	memset(&t, 0, sizeof(t));
+	int found = 0;
+	static HudCand c[1024];
+	int nc = 0, frames = 0;
+	unsigned w = 0, h = 0;
+	if (emu_open(&t, romPath, NULL, false) && emu_state_load(&t, st) && emu_prims(&t, true)) {
+		for (int f = 0; f < 100; ++f) {
+			emu_frame(&t, 0);
+			if (f < 10) continue;
+			const int* l;
+			int n = emu_prims_get(&t, &l, &w, &h);
+			if (!n || !w || !h) continue;
+			++frames;
+			for (int i = n * 2 / 3; i < n; ++i) {
+				const int* p = &l[i * 5];
+				if (p[2] < 2 || p[3] < 2 || p[2] * p[3] > (int) (w * h / 8) || p[0] < 0 || p[1] < 0) continue;
+				int k;
+				for (k = 0; k < nc && (c[k].x != p[0] || c[k].y != p[1] || c[k].w != p[2] || c[k].h != p[3]); ++k) {}
+				if (k < nc) ++c[k].n;
+				else if (nc < 1024) c[nc++] = (HudCand) { p[0], p[1], p[2], p[3], 1 };
+			}
+		}
+	}
+	emu_close(&t);
+	free(st);
+	/* the steady ones, then grouped (boxes 4 pixels apart or closer join) */
+	HudCand g[64];
+	int ng = 0;
+	for (int i = 0; i < nc && ng < 64; ++i)
+		if (frames && c[i].n * 10 >= frames * 8) g[ng++] = (HudCand) { c[i].x, c[i].y, c[i].w, c[i].h, 1 };
+	for (bool joined = true; joined;) {
+		joined = false;
+		for (int i = 0; i < ng && !joined; ++i)
+			for (int j = i + 1; j < ng && !joined; ++j) {
+				HudCand *a = &g[i], *b = &g[j];
+				if (a->x - 4 <= b->x + b->w && b->x - 4 <= a->x + a->w && a->y - 4 <= b->y + b->h && b->y - 4 <= a->y + a->h) {
+					int x0 = SDL_min(a->x, b->x), y0 = SDL_min(a->y, b->y), x1 = SDL_max(a->x + a->w, b->x + b->w), y1 = SDL_max(a->y + a->h, b->y + b->h);
+					*a = (HudCand) { x0, y0, x1 - x0, y1 - y0, a->n + b->n };
+					g[j] = g[--ng];
+					joined = true;
+				}
+			}
+	}
+	for (int k = 0; k < HUD_PIECES && ng; ++k) {
+		int best = 0;
+		for (int i = 1; i < ng; ++i) if (g[i].n > g[best].n) best = i;
+		HudCand b = g[best];
+		g[best] = g[--ng];
+		if (b.w * b.h > (int) (w * h / 4)) continue; /* (that much isn't a HUD) */
+		int x = SDL_max(0, b.x * SCREEN_W / (int) w - 2), y = SDL_max(0, b.y * SCREEN_H / (int) h - 2);
+		out[found++] = (SDL_Rect) { x, y, SDL_min(SCREEN_W - x, b.w * SCREEN_W / (int) w + 4), SDL_min(SCREEN_H - y, b.h * SCREEN_H / (int) h + 4) };
+	}
+	fprintf(stderr, "HUD: %d box(es) suggested from %d steady pieces over %d frames\n", found, nc, frames);
+	return found;
+}
+
+static void hud_pick_open(void) {
+	hudPickOpen = true, hudDragging = false;
+	if (nHudBox) return;
+	SDL_Rect sug[HUD_PIECES];
+	int n = hud_suggest(sug);
+	ss_switch(romPath, emu.gameCode); /* (the hidden copy back) */
+	for (int i = 0; i < n; ++i) hudBox[i] = sug[i];
+	nHudBox = n;
+	snprintf(menuNote, sizeof(menuNote), "%s", n ? tr("Suggested: check the boxes (Undo or Clear to change them), then Done") : "");
+}
+
 static void hud_pick_done(void) {
 	hudPickOpen = hudDragging = false;
 	bool ok = hud_save(emu.gameCode);
+	hud_apply();
 	snprintf(menuNote, sizeof(menuNote), "%s", !ok ? tr("Couldn't save the HUD pieces") : nHudBox ? tr("Saved: the second screen shows these pieces") : tr("No HUD pieces: the second screen shows the stats, if the game has any"));
 	fprintf(stderr, "HUD pieces: %d saved\n", nHudBox);
 }
@@ -3813,6 +3900,7 @@ static void hud_pick_pointer(const Pointer* p) {
 	int fx = (p->x - g.frame.x) * SCREEN_W / SDL_max(1, g.frame.w), fy = (p->y - g.frame.y) * SCREEN_H / SDL_max(1, g.frame.h);
 	fx = SDL_clamp(fx, 0, SCREEN_W - 1), fy = SDL_clamp(fy, 0, SCREEN_H - 1);
 	if (p->kind == 1) {
+		menuNote[0] = 0;
 		if (in_rect(g.undo, p->x, p->y)) {
 			if (nHudBox) --nHudBox;
 		} else if (in_rect(g.clear, p->x, p->y)) {
@@ -7717,7 +7805,22 @@ static bool hud_save(const char* code) {
 	return fclose(f) == 0;
 }
 
+/* with two screens, a second screen and somewhere to put the pieces: the HUD
+ * off the game's picture */
+static void hud_apply(void) {
+	int xywh[HUD_PIECES * 4];
+	for (int i = 0; i < nHudBox; ++i) xywh[i * 4] = hudBox[i].x, xywh[i * 4 + 1] = hudBox[i].y, xywh[i * 4 + 2] = hudBox[i].w, xywh[i * 4 + 3] = hudBox[i].h;
+	bool want = nHudBox && nScreens >= 2 && cfg->map && cfg->stats;
+	hudRemoved = emu_hud_set(&emu, xywh, want ? nHudBox : 0);
+	for (int v = 0; v < nViews && hudRemoved; ++v) {
+		if (!hudLayerTex[v]) hudLayerTex[v] = SDL_CreateTexture(views[v].ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, SCREEN_W, SCREEN_H);
+		if (hudLayerTex[v]) SDL_SetTextureBlendMode(hudLayerTex[v], SDL_BLENDMODE_BLEND);
+	}
+	if (want) fprintf(stderr, "HUD: %s\n", hudRemoved ? "taken off the game's picture" : "stays on the game's picture (the core can't take it off)");
+}
+
 static void draw_hud_pieces(int s) {
+	SDL_Texture* const* src = hudRemoved && hudLayerTex[0] ? hudLayerTex : gameTex;
 	SDL_Rect r = screens[s].rect;
 	SDL_Rect img = ui_image_rect(s, SCREEN_W, SCREEN_H, cfg->mapScale);
 	float k = (float) img.w / SCREEN_W;
@@ -7736,7 +7839,7 @@ static void draw_hud_pieces(int s) {
 			int x = img.x + (int) (img.w - totalW * kk) / 2, y0 = img.y + img.h + edge + (int) (below - maxH * kk) / 2;
 			for (int i = 0; i < nHudBox; ++i) {
 				SDL_Rect d = { x, y0 + (int) ((maxH - hudBox[i].h) * kk / 2), (int) (hudBox[i].w * kk), (int) (hudBox[i].h * kk) };
-				ui_image_part(s, gameTex, hudBox[i], d);
+				ui_image_part(s, src, hudBox[i], d);
 				x += (int) ((hudBox[i].w + gap) * kk);
 			}
 			return;
@@ -7745,7 +7848,7 @@ static void draw_hud_pieces(int s) {
 	/* where they are on the game screen, over the picture */
 	for (int i = 0; i < nHudBox; ++i) {
 		SDL_Rect d = { img.x + (int) (hudBox[i].x * k), img.y + (int) (hudBox[i].y * k), (int) (hudBox[i].w * k + 0.5f), (int) (hudBox[i].h * k + 0.5f) };
-		ui_image_part(s, gameTex, hudBox[i], d);
+		ui_image_part(s, src, hudBox[i], d);
 	}
 }
 
@@ -8064,7 +8167,7 @@ static void row_change(const char* key, int dir, bool all) {
 			snprintf(menuNote, sizeof(menuNote), "%s", tr("This disc's ID can't be read, so its HUD can't be kept"));
 			return;
 		}
-		hudPickOpen = true, hudDragging = false;
+		hud_pick_open();
 		return;
 	}
 	const Setting* st = config_setting(key);
@@ -8298,6 +8401,7 @@ static void take_screenshot(void) {
 static void ss_setup(const char* rom, const char* code) {
 	nStats = stats_find(code, stats);
 	hud_load(code);
+	hud_apply();
 	if (nStats) fprintf(stderr, "stats: %d for %s\n", nStats, code);
 	mapW = SCREEN_W;
 	mapH = SCREEN_H;
@@ -8393,6 +8497,7 @@ static void ss_setup(const char* rom, const char* code) {
 /* the textures the second screen's set-up needs (again after a switch) */
 static void ss_textures(void) {
 	for (int i = 0; i < nViews; ++i) {
+		if (hudLayerTex[i]) SDL_DestroyTexture(hudLayerTex[i]), hudLayerTex[i] = NULL; /* (hud_apply makes it again) */
 		if (mapTex[i]) SDL_DestroyTexture(mapTex[i]);
 		if (combatTex[i]) SDL_DestroyTexture(combatTex[i]);
 		if (hudTex[i]) SDL_DestroyTexture(hudTex[i]);
@@ -8403,6 +8508,7 @@ static void ss_textures(void) {
 		if (hudTex[i]) SDL_SetTextureBlendMode(hudTex[i], SDL_BLENDMODE_NONE);
 		SDL_SetTextureBlendMode(mapTex[i], SDL_BLENDMODE_NONE);
 	}
+	hud_apply();
 }
 
 /* After the device sleeps (or the renderer is reset), the GPU's copies of
@@ -9858,6 +9964,7 @@ static enum GameExit game_run_inner(Config* c, const char* rom, bool fromLibrary
 		 * since the menu draws the game without uploading) */
 		for (int i = 0; i < nViews; ++i) {
 			if (gameTexAll || i == screens[game_screen()].view) ui_update_texture(gameTex[i], shownFb, SCREEN_W * 4);
+			if (hudRemoved && hudLayerTex[i] && emu.hudFb) ui_update_texture(hudLayerTex[i], emu.hudFb, SCREEN_W * 4);
 		}
 		gameTexAll = false;
 		/* (tests, PSXDS_DRAW_SHOTS_ONLY: only the frames a screenshot or a
@@ -10031,8 +10138,10 @@ static enum GameExit game_run_inner(Config* c, const char* rom, bool fromLibrary
 		SDL_DestroyTexture(gameTex[i]);
 		SDL_DestroyTexture(mapTex[i]);
 		if (hudTex[i]) SDL_DestroyTexture(hudTex[i]);
-		gameTex[i] = mapTex[i] = hudTex[i] = NULL;
+		if (hudLayerTex[i]) SDL_DestroyTexture(hudLayerTex[i]);
+		gameTex[i] = mapTex[i] = hudTex[i] = hudLayerTex[i] = NULL;
 	}
+	hudRemoved = false;
 	ui_free_image(logoTex);
 	ui_free_image(combatTex);
 	ui_free_image(logoCanvasTex);

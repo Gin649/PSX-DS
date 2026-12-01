@@ -1,0 +1,336 @@
+diff --git a/link.T b/link.T
+index 9e82b5dd..24a692a6 100644
+--- a/link.T
++++ b/link.T
+@@ -1,4 +1,4 @@
+ {
+-   global: retro_*;
++   global: retro_*; psxds_*;
+    local: *;
+ };
+diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
+index 460ea0f0..fab49feb 100644
+--- a/src/core/CMakeLists.txt
++++ b/src/core/CMakeLists.txt
+@@ -42,6 +42,7 @@ add_library(core
+     gpu_sw.cpp
+     gpu_sw.h
+     gpu_sw_backend.cpp
++    psxds_hud.cpp
+     gpu_sw_backend.h
+     gpu_types.h
+     gte.cpp
+diff --git a/src/core/gpu_sw.cpp b/src/core/gpu_sw.cpp
+index b3e2428b..3b37b36e 100644
+--- a/src/core/gpu_sw.cpp
++++ b/src/core/gpu_sw.cpp
+@@ -1,4 +1,5 @@
+ #include "gpu_sw.h"
++#include "psxds_hud.h"
+ #include "common/align.h"
+ #include "common/make_array.h"
+ #include "common/platform.h"
+@@ -592,6 +593,7 @@ void GPU_SW::UpdateDisplay()
+     const uint32_t vram_offset_y = m_crtc_state.display_vram_top;
+     const uint32_t display_width = m_crtc_state.display_vram_width;
+     const uint32_t display_height = m_crtc_state.display_vram_height;
++    PSXDSHud::SetDisplay(m_crtc_state.display_vram_left, vram_offset_y, display_width, display_height);
+ 
+     if (IsInterlacedDisplayEnabled())
+     {
+diff --git a/src/core/gpu_sw_backend.cpp b/src/core/gpu_sw_backend.cpp
+index 8d35ce33..78b2a82c 100644
+--- a/src/core/gpu_sw_backend.cpp
++++ b/src/core/gpu_sw_backend.cpp
+@@ -1,4 +1,5 @@
+ #include "gpu_sw_backend.h"
++#include "psxds_hud.h"
+ #include "gpu_sw_backend.h"
+ #include "host_display.h"
+ #include "system.h"
+@@ -25,7 +26,83 @@ void GPU_SW_Backend::Reset(bool clear_vram)
+     m_vram.fill(0);
+ }
+ 
++// PSX-DS: a primitive wholly inside a HUD box is drawn into the HUD layer
++// instead (psxds_hud.h): what it covered is saved, it's drawn, the pixels it
++// changed go to the layer and the saved ones back into VRAM.
++template<typename F>
++void GPU_SW_Backend::PSXDSDraw(int32_t x0, int32_t y0, int32_t x1, int32_t y1, F draw, int kind)
++{
++  if (PSXDSHud::Collecting())
++    PSXDSHud::Record(x0, y0, x1, y1, m_drawing_area.left, m_drawing_area.top, kind);
++  if (!PSXDSHud::Active())
++  {
++    draw();
++    return;
++  }
++  // a new drawing area (the next frame's buffer): its old HUD goes
++  if (m_drawing_area.left != m_psxds_last_area.left || m_drawing_area.top != m_psxds_last_area.top ||
++      m_drawing_area.right != m_psxds_last_area.right || m_drawing_area.bottom != m_psxds_last_area.bottom)
++  {
++    m_psxds_last_area = m_drawing_area;
++    if (m_drawing_area.Valid())
++      PSXDSHud::ClearRect(m_drawing_area.left, m_drawing_area.top, m_drawing_area.GetWidth(), m_drawing_area.GetHeight());
++  }
++  x0 = std::max<int32_t>(x0, m_drawing_area.left), y0 = std::max<int32_t>(y0, m_drawing_area.top);
++  x1 = std::min<int32_t>(x1, m_drawing_area.right), y1 = std::min<int32_t>(y1, m_drawing_area.bottom);
++  if (x0 > x1 || y0 > y1 ||
++      !PSXDSHud::Inside(x0, y0, x1, y1, m_drawing_area.left, m_drawing_area.top))
++  {
++    draw();
++    return;
++  }
++  const uint32_t w = static_cast<uint32_t>(x1 - x0 + 1), h = static_cast<uint32_t>(y1 - y0 + 1);
++  m_psxds_saved.resize(w * h);
++  for (uint32_t r = 0; r < h; r++)
++    for (uint32_t c = 0; c < w; c++)
++      m_psxds_saved[r * w + c] = GetPixel((x0 + c) % VRAM_WIDTH, (y0 + r) % VRAM_HEIGHT);
++  draw();
++  uint32_t* layer = PSXDSHud::Layer();
++  for (uint32_t r = 0; r < h; r++)
++    for (uint32_t c = 0; c < w; c++)
++    {
++      const uint32_t x = (x0 + c) % VRAM_WIDTH, y = (y0 + r) % VRAM_HEIGHT;
++      const uint16_t now = GetPixel(x, y), was = m_psxds_saved[r * w + c];
++      if (now != was)
++      {
++        layer[y * VRAM_WIDTH + x] = 0x10000u | now;
++        SetPixel(x, y, was);
++      }
++    }
++}
++
+ void GPU_SW_Backend::DrawPolygon(const GPUBackendDrawPolygonCommand* cmd)
++{
++  int32_t x0 = cmd->vertices[0].x, y0 = cmd->vertices[0].y, x1 = x0, y1 = y0;
++  for (int i = 1; i < (cmd->rc.quad_polygon ? 4 : 3); i++)
++  {
++    x0 = std::min(x0, cmd->vertices[i].x), y0 = std::min(y0, cmd->vertices[i].y);
++    x1 = std::max(x1, cmd->vertices[i].x), y1 = std::max(y1, cmd->vertices[i].y);
++  }
++  PSXDSDraw(x0, y0, x1, y1, [&]() { DrawPolygonPlain(cmd); }, 0);
++}
++
++void GPU_SW_Backend::DrawRectangle(const GPUBackendDrawRectangleCommand* cmd)
++{
++  PSXDSDraw(cmd->x, cmd->y, cmd->x + cmd->width - 1, cmd->y + cmd->height - 1, [&]() { DrawRectanglePlain(cmd); }, 1);
++}
++
++void GPU_SW_Backend::DrawLine(const GPUBackendDrawLineCommand* cmd)
++{
++  int32_t x0 = cmd->vertices[0].x, y0 = cmd->vertices[0].y, x1 = x0, y1 = y0;
++  for (uint16_t i = 1; i < cmd->num_vertices; i++)
++  {
++    x0 = std::min(x0, cmd->vertices[i].x), y0 = std::min(y0, cmd->vertices[i].y);
++    x1 = std::max(x1, cmd->vertices[i].x), y1 = std::max(y1, cmd->vertices[i].y);
++  }
++  PSXDSDraw(x0, y0, x1, y1, [&]() { DrawLinePlain(cmd); }, 2);
++}
++
++void GPU_SW_Backend::DrawPolygonPlain(const GPUBackendDrawPolygonCommand* cmd)
+ {
+   const GPURenderCommand rc{cmd->rc.bits};
+   const bool dithering_enable = rc.IsDitheringEnabled() && cmd->draw_mode.dither_enable;
+@@ -38,7 +115,7 @@ void GPU_SW_Backend::DrawPolygon(const GPUBackendDrawPolygonCommand* cmd)
+     (this->*DrawFunction)(cmd, &cmd->vertices[2], &cmd->vertices[1], &cmd->vertices[3]);
+ }
+ 
+-void GPU_SW_Backend::DrawRectangle(const GPUBackendDrawRectangleCommand* cmd)
++void GPU_SW_Backend::DrawRectanglePlain(const GPUBackendDrawRectangleCommand* cmd)
+ {
+   const GPURenderCommand rc{cmd->rc.bits};
+ 
+@@ -48,7 +125,7 @@ void GPU_SW_Backend::DrawRectangle(const GPUBackendDrawRectangleCommand* cmd)
+   (this->*DrawFunction)(cmd);
+ }
+ 
+-void GPU_SW_Backend::DrawLine(const GPUBackendDrawLineCommand* cmd)
++void GPU_SW_Backend::DrawLinePlain(const GPUBackendDrawLineCommand* cmd)
+ {
+   const DrawLineFunction DrawFunction =
+     GetDrawLineFunction(cmd->rc.shading_enable, cmd->rc.transparency_enable, cmd->IsDitheringEnabled());
+@@ -710,6 +787,8 @@ void GPU_SW_Backend::DrawLine(const GPUBackendDrawLineCommand* cmd, const GPUBac
+ 
+ void GPU_SW_Backend::FillVRAM(uint32_t x, uint32_t y, uint32_t width, uint32_t height, uint32_t color, GPUBackendCommandParameters params)
+ {
++  if (PSXDSHud::Active())
++    PSXDSHud::ClearRect(x, y, width, height); // (a cleared screen: its HUD goes too)
+   const uint16_t color16 = VRAMRGBA8888ToRGBA5551(color);
+   if ((x + width) <= VRAM_WIDTH && !params.interlaced_rendering)
+   {
+diff --git a/src/core/gpu_sw_backend.h b/src/core/gpu_sw_backend.h
+index 5c3d8daa..04c5b8f5 100644
+--- a/src/core/gpu_sw_backend.h
++++ b/src/core/gpu_sw_backend.h
+@@ -3,6 +3,7 @@
+ #include <algorithm>
+ #include <array>
+ #include <tuple>
++#include <vector>
+ 
+ class GPU_SW_Backend final : public GPUBackend
+ {
+@@ -67,6 +68,14 @@ protected:
+   void DrawPolygon(const GPUBackendDrawPolygonCommand* cmd) override;
+   void DrawLine(const GPUBackendDrawLineCommand* cmd) override;
+   void DrawRectangle(const GPUBackendDrawRectangleCommand* cmd) override;
++  // PSX-DS: the HUD taken off the picture (psxds_hud.h)
++  void DrawPolygonPlain(const GPUBackendDrawPolygonCommand* cmd);
++  void DrawRectanglePlain(const GPUBackendDrawRectangleCommand* cmd);
++  void DrawLinePlain(const GPUBackendDrawLineCommand* cmd);
++  template<typename F>
++  void PSXDSDraw(int32_t x0, int32_t y0, int32_t x1, int32_t y1, F draw, int kind);
++  Common::Rectangle<uint32_t> m_psxds_last_area{};
++  std::vector<uint16_t> m_psxds_saved;
+   void FlushRender() override;
+ 
+   //////////////////////////////////////////////////////////////////////////
+diff --git a/src/core/psxds_hud.cpp b/src/core/psxds_hud.cpp
+new file mode 100644
+index 00000000..ba5fb2a3
+--- /dev/null
++++ b/src/core/psxds_hud.cpp
+@@ -0,0 +1,116 @@
++#include "psxds_hud.h"
++#include "gpu_types.h"
++#include <cstring>
++#include <vector>
++
++namespace PSXDSHud {
++static int s_boxes[8][4]; // x, y, w, h in the 640x480 picture
++static int s_n;
++static std::vector<uint32_t> s_layer;
++static uint32_t s_disp[4]; // left, top, width, height in VRAM
++static bool s_collect;
++static std::vector<int> s_cur, s_last; // x, y, w, h (from the drawing area's corner), kind
++
++bool Active() { return s_n > 0; }
++
++uint32_t* Layer()
++{
++  if (s_layer.empty())
++    s_layer.assign(VRAM_WIDTH * VRAM_HEIGHT, 0);
++  return s_layer.data();
++}
++
++bool Inside(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t ox, uint32_t oy)
++{
++  const int32_t w = s_disp[2] ? static_cast<int32_t>(s_disp[2]) : 320, h = s_disp[3] ? static_cast<int32_t>(s_disp[3]) : 240;
++  for (int i = 0; i < s_n; i++)
++  {
++    // the box in the drawing area, a pixel of slack round it
++    const int32_t bx0 = static_cast<int32_t>(ox) + s_boxes[i][0] * w / 640 - 1;
++    const int32_t by0 = static_cast<int32_t>(oy) + s_boxes[i][1] * h / 480 - 1;
++    const int32_t bx1 = static_cast<int32_t>(ox) + (s_boxes[i][0] + s_boxes[i][2]) * w / 640 + 1;
++    const int32_t by1 = static_cast<int32_t>(oy) + (s_boxes[i][1] + s_boxes[i][3]) * h / 480 + 1;
++    if (x0 >= bx0 && y0 >= by0 && x1 <= bx1 && y1 <= by1)
++      return true;
++  }
++  return false;
++}
++
++void ClearRect(uint32_t x, uint32_t y, uint32_t w, uint32_t h)
++{
++  if (s_layer.empty())
++    return;
++  for (uint32_t r = 0; r < h; r++)
++  {
++    const uint32_t row = (y + r) % VRAM_HEIGHT;
++    for (uint32_t c = 0; c < w; c++)
++      s_layer[row * VRAM_WIDTH + (x + c) % VRAM_WIDTH] = 0;
++  }
++}
++
++void SetDisplay(uint32_t left, uint32_t top, uint32_t width, uint32_t height)
++{
++  s_disp[0] = left, s_disp[1] = top, s_disp[2] = width, s_disp[3] = height;
++  if (s_collect)
++  {
++    s_last.swap(s_cur);
++    s_cur.clear();
++  }
++}
++
++bool Collecting() { return s_collect; }
++
++void Record(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t ox, uint32_t oy, int kind)
++{
++  if (s_cur.size() >= 4096 * 5)
++    return;
++  s_cur.insert(s_cur.end(), {x0 - static_cast<int32_t>(ox), y0 - static_cast<int32_t>(oy), x1 - x0 + 1, y1 - y0 + 1, kind});
++}
++} // namespace PSXDSHud
++
++#ifdef _WIN32
++#define PSXDS_EXPORT extern "C" __declspec(dllexport)
++#else
++#define PSXDS_EXPORT extern "C" __attribute__((visibility("default")))
++#endif
++
++// the boxes (x, y, w, h each, in the 640x480 picture); n 0: none (the HUD stays)
++PSXDS_EXPORT void psxds_hud_set(const int* xywh, int n)
++{
++  using namespace PSXDSHud;
++  s_n = 0;
++  for (int i = 0; i < n && i < 8; i++)
++    std::memcpy(s_boxes[s_n++], xywh + i * 4, sizeof(s_boxes[0]));
++  if (!s_n)
++    s_layer.clear();
++}
++
++// finding the HUD: on, every frame's primitives are kept (the last whole
++// frame's for psxds_prims_get)
++PSXDS_EXPORT void psxds_prims(int on)
++{
++  using namespace PSXDSHud;
++  s_collect = on != 0;
++  s_cur.clear(), s_last.clear();
++}
++
++// the last frame's primitives: n of them, x, y, w, h, kind (0 polygon, 1
++// rectangle, 2 line) each, in the displayed picture's pixels (width x height)
++PSXDS_EXPORT int psxds_prims_get(const int** list, unsigned* width, unsigned* height)
++{
++  using namespace PSXDSHud;
++  *list = s_last.data();
++  *width = s_disp[2], *height = s_disp[3];
++  return static_cast<int>(s_last.size() / 5);
++}
++
++// the layer, and where the frame just shown is in VRAM; 0 if no boxes
++PSXDS_EXPORT int psxds_hud_get(const uint32_t** layer, unsigned* left, unsigned* top, unsigned* width, unsigned* height)
++{
++  using namespace PSXDSHud;
++  if (!s_n)
++    return 0;
++  *layer = Layer();
++  *left = s_disp[0], *top = s_disp[1], *width = s_disp[2], *height = s_disp[3];
++  return 1;
++}
+diff --git a/src/core/psxds_hud.h b/src/core/psxds_hud.h
+new file mode 100644
+index 00000000..e47aa6b6
+--- /dev/null
++++ b/src/core/psxds_hud.h
+@@ -0,0 +1,20 @@
++// PSX-DS: the HUD taken off the game's picture. The player's boxes (in the
++// 640x480 picture PSX-DS shows) say where the HUD is; a primitive drawn
++// wholly inside one goes to a layer of its own (Layer, in VRAM coordinates)
++// and what it covered in VRAM is put back, so the picture has no HUD and
++// PSX-DS draws the layer on its other screen.
++#pragma once
++#include <cstdint>
++
++namespace PSXDSHud {
++bool Active();
++// a primitive covering VRAM x0..x1, y0..y1 (inclusive) in the drawing area
++// whose top left is ox, oy: inside one of the boxes?
++bool Inside(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t ox, uint32_t oy);
++uint32_t* Layer(); // VRAM_WIDTH x VRAM_HEIGHT: 0 nothing, else 0x10000 | the pixel
++void ClearRect(uint32_t x, uint32_t y, uint32_t w, uint32_t h);
++void SetDisplay(uint32_t left, uint32_t top, uint32_t width, uint32_t height);
++// finding the HUD (psxds_prims): every primitive's box, in draw order, a frame at a time
++bool Collecting();
++void Record(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t ox, uint32_t oy, int kind);
++} // namespace PSXDSHud

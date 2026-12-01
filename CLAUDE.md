@@ -40,9 +40,13 @@ of GBA DS's name is gone.
   address, keyed by disc ID; CC BY-SA 4.0 (credited in the licence notes).
 - HUD pieces (game.c hud_*, draw_hud_pieces, the picker draw_hud_pick): boxes of the
   game's 640x480 picture copied live from gameTex (ui_image_part) to the second screen;
-  `screens/<ID>-hud.txt` (`hud = x,y,w,h ...`). Next: hide them on the top screen with a
-  SwanStation GPU hook (save what's under a primitive drawn inside a box, keep its pixels
-  for the second screen, put back what was under it).
+  `screens/<ID>-hud.txt` (`hud = x,y,w,h ...`). The HUD is taken off the top screen by a
+  SwanStation patch (`patches/swanstation-psxds.patch`, applied by scripts/deps.sh
+  fetch_swanstation; src/core/psxds_hud.*): a primitive drawn wholly inside a box (software
+  renderer) goes to a HUD layer and what it covered is put back; emu_hud_set / emu.hudFb,
+  game.c hud_apply, hudLayerTex. Pick HUD pieces suggests boxes (hud_suggest: a copy runs
+  100 frames listing primitives, psxds_prims; steady small ones in the last third of a
+  frame, grouped). The desktop test core: deps/swanstation/build-host (patched).
 - Creator mode (`creator = 1` in psx-ds.cfg; docs/CREATING.md): only then the setup rows
   (Find screens for me: game.c find_*, Record, Forget, Pick HUD pieces) and PSX-DS/screens
   files are read (profile_user_creator); players get only the built-in ones.

@@ -80,7 +80,21 @@ typedef struct Emu {
 	 * frames don't run, so whatever the capture waits for gives up at
 	 * once; emu_cancelled says so, so it keeps nothing of that run */
 	volatile bool* cancel;
+	/* the HUD taken off the picture (emu_hud_set): it, alone, as the picture
+	 * would show it (alpha 0 where there's none), within the boxes */
+	uint32_t* hudFb;
+	int hudBoxes[8 * 4], nHudBoxes;
 } Emu;
+
+/* The HUD inside these boxes (x, y, w, h each, in the 640x480 picture) is
+ * drawn into hudFb instead of the picture; n 0: the HUD stays. False if the
+ * core can't (no PSX-DS patch) or n is 0. */
+bool emu_hud_set(Emu* e, const int* xywh, int n);
+/* Finding the HUD: every frame's primitives kept (false: the core can't), and
+ * the last whole frame's: n of them, x, y, w, h, kind (0 polygon, 1
+ * rectangle, 2 line) each, in a w x h picture, in the order they're drawn. */
+bool emu_prims(Emu* e, bool on);
+int emu_prims_get(Emu* e, const int** list, unsigned* w, unsigned* h);
 
 /* The controller in port 1: a DualShock (analog, both sticks) or the first
  * digital pad. Set before emu_open. */
