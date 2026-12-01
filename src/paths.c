@@ -369,7 +369,7 @@ void patch_folder(const Config* cfg, const char* rom, const char* code, char* ou
 			title[12] = 0;
 		}
 		for (int i = (int) strlen(title) - 1; i >= 0 && (title[i] == ' ' || !title[i]); --i) title[i] = 0;
-		snprintf(name, sizeof(name), "%s (%.4s)", title[0] ? title : tr("PS1"), code);
+		snprintf(name, sizeof(name), "%s (%s)", title[0] ? title : tr("PS1"), code);
 	}
 	safe_name(name);
 	snprintf(out, size, "%s/%s", cfg->patchDir, name);

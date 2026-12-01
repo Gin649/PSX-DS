@@ -30,7 +30,7 @@ static pthread_once_t variantsOnce = PTHREAD_ONCE_INIT;
 static const MapProfile* base_find(const char* gameCode) {
 	for (size_t i = 0; i < sizeof(profiles) / sizeof(*profiles); ++i) {
 		for (int j = 0; j < 4 && profiles[i].codes[j]; ++j) {
-			if (!strncmp(profiles[i].codes[j], gameCode, 4)) {
+			if (!strcmp(profiles[i].codes[j], gameCode)) {
 				return &profiles[i];
 			}
 		}
@@ -62,7 +62,7 @@ static void build_variants(void) {
 
 bool profile_ram_moved(const char* gameCode) {
 	for (size_t i = 0; i < N_VARIANTS; ++i) {
-		if (!strncmp(variants[i].code, gameCode, 4)) return variants[i].memShift != 0;
+		if (!strcmp(variants[i].code, gameCode)) return variants[i].memShift != 0;
 	}
 	return false;
 }
@@ -74,7 +74,7 @@ bool profile_ram_moved(const char* gameCode) {
  * opening the screens on the clean and the patched ROM and pairing their
  * pixels. The game being played says which ROM it is (profile_set_rom). */
 typedef struct {
-	char code[5];
+	char code[GAME_CODE_LEN];
 	uint32_t crc; /* the patched ROM */
 	int n;
 	uint32_t from[8], to[8];
@@ -97,7 +97,7 @@ static const MapProfile* find_unswapped(const char* gameCode);
 void profile_set_rom(const char* gameCode, uint32_t crc) {
 	romSwap = NULL;
 	for (size_t i = 0; gameCode && i < sizeof(colorSwaps) / sizeof(colorSwaps[0]); ++i)
-		if (!strncmp(colorSwaps[i].code, gameCode, 4) && colorSwaps[i].crc == crc) romSwap = &colorSwaps[i];
+		if (!strcmp(colorSwaps[i].code, gameCode) && colorSwaps[i].crc == crc) romSwap = &colorSwaps[i];
 	const MapProfile* p = romSwap ? find_unswapped(gameCode) : NULL;
 	if (!p) {
 		romSwap = NULL;
@@ -116,7 +116,7 @@ void profile_set_rom(const char* gameCode, uint32_t crc) {
 }
 
 const MapProfile* profile_find(const char* gameCode) {
-	if (romSwap && !strncmp(romSwap->code, gameCode, 4)) return &swapped;
+	if (romSwap && !strcmp(romSwap->code, gameCode)) return &swapped;
 	return find_unswapped(gameCode);
 }
 
@@ -125,7 +125,7 @@ static const MapProfile* find_unswapped(const char* gameCode) {
 	if (p) return p;
 	pthread_once(&variantsOnce, build_variants);
 	for (size_t i = 0; i < N_VARIANTS; ++i) {
-		if (!strncmp(variants[i].code, gameCode, 4) && variantProfiles[i].codes[0]) return &variantProfiles[i];
+		if (!strcmp(variants[i].code, gameCode) && variantProfiles[i].codes[0]) return &variantProfiles[i];
 	}
 	return NULL;
 }
@@ -145,7 +145,7 @@ bool profile_patch_rom(const MapProfile* p, Emu* e) {
 
 /* ---------------------------------------------------------- known dumps */
 typedef struct {
-	char code[5];
+	char code[GAME_CODE_LEN];
 	uint32_t crc;
 	bool tested;
 	bool mod; /* a romhack or patch (a Mods row), not one of No-Intro's dumps */
@@ -157,7 +157,7 @@ DumpKind profile_dump(const char* gameCode, uint32_t crc, const char** name) {
 	bool listed = false;
 	if (name) *name = NULL;
 	for (size_t i = 0; i < sizeof(knownDumps) / sizeof(knownDumps[0]); ++i) {
-		if (strncmp(knownDumps[i].code, gameCode, 4)) continue;
+		if (strcmp(knownDumps[i].code, gameCode)) continue;
 		if (!knownDumps[i].mod) listed = true; /* (only patches known for it: not checked) */
 		if (knownDumps[i].crc != crc) continue;
 		if (name) *name = knownDumps[i].name;
@@ -186,7 +186,7 @@ const KnownPatch* profile_patch(const uint8_t* file, size_t size, int n) {
 bool profile_release_name(const char* gameCode, char* out, size_t size) {
 	const char* name = NULL;
 	for (size_t i = 0; i < sizeof(knownDumps) / sizeof(knownDumps[0]); ++i) {
-		if (strncmp(knownDumps[i].code, gameCode, 4) || knownDumps[i].mod) continue;
+		if (strcmp(knownDumps[i].code, gameCode) || knownDumps[i].mod) continue;
 		if (!name || knownDumps[i].tested) name = knownDumps[i].name;
 		if (knownDumps[i].tested) break;
 	}

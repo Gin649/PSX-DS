@@ -82,13 +82,12 @@ int main(int argc, char** argv) {
 			printf("PSX-DS %s\n", PSXDS_VERSION);
 			return 0;
 		}
-		/* --supported ROM: exit 0 if PSX-DS has second-screen support for the
-		 * game (a profile for its code), 1 if not, 2 if it can't be read
-		 * (BananaOS's banana-play.sh: other games go to RetroArch) */
+		/* --supported GAME: prints the disc's ID; exit 0 if PSX-DS has
+		 * second-screen support for it (a profile), 1 if not, 2 if the ID
+		 * can't be read */
 		if (!strcmp(argv[i], "--supported") && i + 1 < argc) {
-			uint8_t h[0xC0];
-			if (!emu_rom_header(argv[i + 1], h, sizeof(h))) return 2;
-			char code[5] = { (char) h[0xAC], (char) h[0xAD], (char) h[0xAE], (char) h[0xAF], 0 };
+			char code[GAME_CODE_LEN];
+			if (!discid_read(argv[i + 1], code)) return 2;
 			bool yes = profile_find(code) != NULL;
 			printf("%s: %s\n", code, yes ? "supported" : "not supported");
 			return yes ? 0 : 1;

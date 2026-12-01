@@ -6,6 +6,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "discid.h"
+
 /* The picture the rest of the app works with: every PS1 frame is scaled into
  * it (emu.c). The names are the PS1 build's; they go in a later clean-up. */
 #define SCREEN_W 640
@@ -66,7 +68,7 @@ typedef struct SpriteRule {
 typedef struct Emu {
 	struct mCore* core;
 	uint32_t* fb; /* SCREEN_W * SCREEN_H, SwanStation native 32-bit color (XBGR8888, i.e. bytes R,G,B,X) */
-	char gameCode[5];
+	char gameCode[GAME_CODE_LEN]; /* the disc's ID (discid.h), such as SLUS-00067 */
 	uint32_t romCrc; /* the ROM's CRC32, as loaded, patched if it was (profile_dump) */
 	int patch; /* PatchResult (patch.h): a patch file beside the ROM, and whether it was applied (GEN-9) */
 	char patchName[256]; /* the applied patches' file names, " + " between (or the one that wasn't) */

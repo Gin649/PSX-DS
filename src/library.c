@@ -35,7 +35,7 @@
 typedef struct {
 	char path[1024];
 	char name[160];
-	char code[5];
+	char code[GAME_CODE_LEN];
 	bool supported;
 	int flag; /* BRAND_FLAG_* shown on the tile, or -1 (only one region of this game) */
 	long long size, mtime; /* the file's, from the scan (its ROM checksum's cache key; with a patch
@@ -97,7 +97,7 @@ static int cmp_games(const void* a, const void* b) {
  * v1.5.3: archives.cache, archives only, read when codes.cache isn't there). */
 typedef struct {
 	long long size, mtime;
-	char code[5];
+	char code[GAME_CODE_LEN];
 	char path[1024];
 	bool used;
 } CodeCache;
@@ -153,7 +153,7 @@ static bool code_cache_read(const char* path) {
 	while (fgets(line, sizeof(line), f)) {
 		CodeCache c = { 0 };
 		int off = 0;
-		if (sscanf(line, "%lld %lld %4s %n", &c.size, &c.mtime, c.code, &off) < 3 || !off) continue;
+		if (sscanf(line, "%lld %lld %15s %n", &c.size, &c.mtime, c.code, &off) < 3 || !off) continue;
 		line[strcspn(line, "\n")] = 0;
 		snprintf(c.path, sizeof(c.path), "%s", line + off);
 		if (!code_cache_find(c.path)) code_cache_add(&c);
@@ -170,11 +170,8 @@ static void code_cache_load(const Config* cfg) {
 	nCodeCache = capCodeCache = nCodeIndex = 0;
 	codeCacheDirty = false;
 	char path[1100];
-	snprintf(path, sizeof(path), "%s/codes.cache", cfg->stateDir);
-	if (!code_cache_read(path)) {
-		snprintf(path, sizeof(path), "%s/archives.cache", cfg->stateDir);
-		codeCacheDirty = code_cache_read(path); /* (written again as codes.cache) */
-	}
+	snprintf(path, sizeof(path), "%s/discids.cache", cfg->stateDir);
+	code_cache_read(path);
 }
 
 static void code_cache_save(const Config* cfg) {
@@ -182,7 +179,7 @@ static void code_cache_save(const Config* cfg) {
 	for (int i = 0; i < nCodeCache; ++i) unused |= !codeCache[i].used;
 	if (!codeCacheDirty && !unused) return;
 	char path[1100];
-	snprintf(path, sizeof(path), "%s/codes.cache", cfg->stateDir);
+	snprintf(path, sizeof(path), "%s/discids.cache", cfg->stateDir);
 	FILE* f = fopen(path, "w");
 	if (!f) return;
 	for (int i = 0; i < nCodeCache; ++i) {
@@ -191,30 +188,24 @@ static void code_cache_save(const Config* cfg) {
 	fclose(f);
 }
 
-/* The 4-letter game code from the ROM header (offset 0xAC). */
-static bool game_code(const char* path, const struct stat* st, char code[5]) {
+/* The disc's ID (discid.h), read once and kept in discids.cache. */
+static bool game_code(const char* path, const struct stat* st, char code[GAME_CODE_LEN]) {
 	CodeCache* c = code_cache_find(path);
 	if (c && c->size == (long long) st->st_size && c->mtime == (long long) st->st_mtime) {
 		c->used = true;
-		memcpy(code, c->code, 5);
+		memcpy(code, c->code, GAME_CODE_LEN);
 		return true;
 	}
-	uint8_t hdr[0xB0];
-	if (!emu_rom_header(path, hdr, sizeof(hdr))) {
-		if (emu_is_archive_name(path)) fprintf(stderr, "library: no PS1 ROM in %s\n", path);
-		return false;
-	}
-	memcpy(code, hdr + 0xAC, 4);
-	code[4] = 0;
-	for (int i = 0; i < 4; ++i) {
-		if (!code[i] || !isprint((unsigned char) code[i])) code[i] = '_';
+	if (!discid_read(path, code)) fprintf(stderr, "library: no disc ID in %s\n", path);
+	for (char* p = code; *p; ++p) {
+		if (!isgraph((unsigned char) *p)) *p = '_';
 	}
 	if (c) { /* (the file changed) */
 		c->size = st->st_size, c->mtime = st->st_mtime, c->used = true;
-		memcpy(c->code, code, 5);
+		memcpy(c->code, code, GAME_CODE_LEN);
 	} else {
 		CodeCache n = { st->st_size, st->st_mtime, "", "", true };
-		memcpy(n.code, code, 5);
+		memcpy(n.code, code, GAME_CODE_LEN);
 		snprintf(n.path, sizeof(n.path), "%s", path);
 		code_cache_add(&n);
 	}
@@ -661,14 +652,14 @@ static void scan(Config* cfg) {
 	qsort(games, nGames, sizeof(*games), cmp_games);
 	if (cfg->listMode == 1) recent_filter(cfg);
 	/* Region flags, only where the library holds the same game from more
-	 * than one region: same first three code letters, different last one. */
+	 * than one region: the same name, IDs from different regions. */
 	for (int i = 0; i < nGames; ++i) {
 		games[i].flag = -1;
-		int mine = region_flag(games[i].code[3]);
+		int mine = region_flag(discid_region(games[i].code));
 		if (mine < 0) continue;
 		for (int j = 0; j < nGames; ++j) {
-			if (j != i && !strncmp(games[i].code, games[j].code, 3) && region_flag(games[j].code[3]) >= 0 &&
-			    region_flag(games[j].code[3]) != mine) {
+			int theirs = region_flag(discid_region(games[j].code));
+			if (j != i && !strcasecmp(games[i].name, games[j].name) && theirs >= 0 && theirs != mine) {
 				games[i].flag = mine;
 				break;
 			}

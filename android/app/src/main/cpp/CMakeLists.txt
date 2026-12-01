@@ -36,15 +36,22 @@ add_library(webpdec STATIC ${WEBP_SRC})
 set_target_properties(webpdec PROPERTIES C_STANDARD 11 C_EXTENSIONS ON)
 target_include_directories(webpdec PUBLIC "${WEBP}")
 
+# --- libchdr (CHD images: disc IDs, src/discid.c; BSD), from SwanStation's tree ---
+set(SWAN "${PSXDS_ROOT}/deps/swanstation")
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+add_subdirectory("${SWAN}/dep/libchdr" chdr EXCLUDE_FROM_ALL)
+target_include_directories(chdr-static PUBLIC "${SWAN}/dep/libchdr/include" "${SWAN}/dep/libretro-common/include")
+
 # --- PSX-DS ---
 set(S "${PSXDS_ROOT}/src")
 add_library(main SHARED
 	${S}/main.c ${S}/config.c ${S}/font.c ${S}/ui.c ${S}/library.c ${S}/game.c ${S}/paths.c ${S}/image.c ${S}/mapper.c ${S}/hotkeys.c
 	${S}/brand_data.c ${S}/bezel.c ${S}/bezel_logo.c ${S}/logo.c ${S}/cheats.c ${S}/esde.c ${S}/textfont.c ${S}/fonts_data.c ${S}/i18n.c ${S}/i18n_data.c
-	${S}/emu.c ${S}/patch.c ${S}/mapcap.c ${S}/profiles.c ${S}/logo_masks.c ${S}/ra.c ${S}/update.c ${S}/http.c ${S}/sha256.c ${S}/unzip.c
+	${S}/emu.c ${S}/discid.c ${S}/patch.c ${S}/mapcap.c ${S}/profiles.c ${S}/logo_masks.c ${S}/ra.c ${S}/update.c ${S}/http.c ${S}/sha256.c ${S}/unzip.c
 	${S}/android.c)
 set_target_properties(main PROPERTIES C_STANDARD 11 C_EXTENSIONS ON)
 target_compile_options(main PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
 target_compile_definitions(main PRIVATE PSXDS_VERSION="${PSXDS_VERSION}" PSXDS_RA)
 target_include_directories(main PRIVATE "${RC}/src")
-target_link_libraries(main PRIVATE SDL2::SDL2 rcheevos webpdec android log EGL z dl m)
+target_link_libraries(main PRIVATE SDL2::SDL2 rcheevos webpdec chdr-static android log EGL z dl m)

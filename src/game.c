@@ -907,7 +907,7 @@ static void ahead_stop(void) {
 }
 static MapCapture* mc;
 static const MapProfile* pickProf; /* a compilation's profile (pick), or NULL */
-static char subCode[5];          /* the profile in use: the game's code, or what pickProf picked */
+static char subCode[GAME_CODE_LEN];          /* the profile in use: the game's code, or what pickProf picked */
 /* what the ROM is, by its CRC32 (the log, bug reports) */
 static const char* dump_text(char* buf, size_t n) {
 	const char* name;
@@ -917,10 +917,10 @@ static const char* dump_text(char* buf, size_t n) {
 	case DUMP_MOD_TESTED: snprintf(buf, n, "CRC32 %08x, a mod PSX-DS is tested on (%s)", emu.romCrc, name); break;
 	case DUMP_MOD: snprintf(buf, n, "CRC32 %08x, a known mod PSX-DS isn't tested on (%s)", emu.romCrc, name); break;
 	case DUMP_MODIFIED:
-		snprintf(buf, n, "CRC32 %08x, not a known dump of %.4s: modified (a patch or hack), trimmed or a bad dump", emu.romCrc,
+		snprintf(buf, n, "CRC32 %08x, not a known dump of %s: modified (a patch or hack), trimmed or a bad dump", emu.romCrc,
 		         emu.gameCode);
 		break;
-	default: snprintf(buf, n, "CRC32 %08x, not checked (no list of %.4s's dumps)", emu.romCrc, emu.gameCode); break;
+	default: snprintf(buf, n, "CRC32 %08x, not checked (no list of %s's dumps)", emu.romCrc, emu.gameCode); break;
 	}
 	/* a patch file beside the ROM (GEN-9): which, and what the file was before it */
 	size_t l = strlen(buf);
@@ -1739,7 +1739,7 @@ static void patch_describe(const uint8_t* rom, size_t romN, uint32_t romCrc, con
 	pi->baseOk = false;
 	const KnownPatch* k;
 	for (int i = 0; pn && (k = profile_patch(p, pn, i)); ++i) {
-		if (strncmp(k->code, emu.gameCode, 4) && k->code[0]) continue; /* (another game's, with the same file) */
+		if (strcmp(k->code, emu.gameCode) && k->code[0]) continue; /* (another game's, with the same file) */
 		if (!pi->known) pi->known = k;
 		if (!k->base || k->base == romCrc) pi->baseOk = true, pi->known = k;
 		else if (pi->nBases < 8) pi->bases[pi->nBases++] = k->base;
@@ -2032,9 +2032,8 @@ static void patch_pick_up(void) {
  * The patched ROM the same size as the one playing, and the battery save and
  * save states the same files. */
 static bool patch_live_ok(void) {
-	uint8_t h[0xB0];
-	char code[5] = "????";
-	if (emu_rom_header(romPath, h, sizeof(h))) memcpy(code, h + 0xAC, 4);
+	char code[GAME_CODE_LEN];
+	discid_read(romPath, code);
 	size_t nowN = 0, newN = 0;
 	int nowR = PATCH_NONE, newR = PATCH_NONE;
 	free(emu_rom_read_played(romPath, &nowN, &nowR, NULL, NULL));
@@ -5596,7 +5595,7 @@ static void blob_section(Blob* b, const char* tag, const void* d, size_t n) {
 }
 static void* screen_blob(size_t* n) {
 	Blob b = { 0 };
-	blob_add(&b, "GDS2", 4), blob_u32(&b, 1), blob_add(&b, subCode, 4);
+	blob_add(&b, "GDS2", 4), blob_u32(&b, 2), blob_add(&b, subCode, GAME_CODE_LEN);
 	if (mapShownIdx >= 0 && !snapProf && mapRes.ok && mapRes.frames[0] && mapRes.nFrames > 0 && mapRes.w > 0 && mapRes.h > 0) {
 		Blob m = { 0 };
 		size_t px = (size_t) mapRes.w * mapRes.h * 4;
@@ -5685,7 +5684,7 @@ static void screen_restore_apply(void) {
 	screenRestorePending = false;
 	const uint8_t* b = screenRestore;
 	size_t n = screenRestoreN;
-	bool ours = b && n >= 12 && !memcmp(b, "GDS2", 4) && rd32(b + 4) == 1 && !memcmp(b + 8, subCode, 4);
+	bool ours = b && n >= 12 && !memcmp(b, "GDS2", 4) && rd32(b + 4) == 2 && n >= 8 + GAME_CODE_LEN && !strncmp((const char*) b + 8, subCode, GAME_CODE_LEN);
 	/* what was kept from before the load is another moment's: the title
 	 * card and the level name go (back from the state, if it has them) */
 	if (hudProf && hudProf->hud.card.tile) hudBackValid = false, cardScore = -1, sideScore = -1;
@@ -7087,15 +7086,15 @@ static void load_overlay(int s, int which) {
 	char names[20][64];
 	int n = 0;
 	for (int g = 0; g < 2; ++g) { /* this game's, then every game's */
-		char code[8] = "";
-		if (!g) snprintf(code, sizeof(code), "%.4s-", emu.gameCode);
+		char code[GAME_CODE_LEN + 1] = "";
+		if (!g) snprintf(code, sizeof(code), "%s-", emu.gameCode);
 		for (int k = 0; k < 2; ++k) if (match) snprintf(names[n++], 64, "%s%s-%s-%s", code, sides[k], scale, match);
 		for (int k = 0; k < 2; ++k) if (match) snprintf(names[n++], 64, "%s%s-%s", code, sides[k], match);
 		for (int k = 0; k < 2; ++k) snprintf(names[n++], 64, "%s%s-%s", code, sides[k], scale);
 		for (int k = 0; k < 2; ++k) snprintf(names[n++], 64, "%s%s", code, sides[k]);
 		if (!g && which) {
-			snprintf(names[n++], 64, "%.4s-%s", emu.gameCode, scale); /* older names */
-			snprintf(names[n++], 64, "%.4s", emu.gameCode);
+			snprintf(names[n++], 64, "%s-%s", emu.gameCode, scale); /* older names */
+			snprintf(names[n++], 64, "%s", emu.gameCode);
 		}
 	}
 	char path[1200];
@@ -7872,7 +7871,7 @@ static void rebuild_textures(void) {
  * second screen is set up again for that game's profile. */
 static void ss_switch(const char* rom, const char* code) {
 	fprintf(stderr, "frame %llu: now %s\n", (unsigned long long) frameCount, code);
-	snprintf(subCode, sizeof(subCode), "%.4s", code);
+	snprintf(subCode, sizeof(subCode), "%s", code);
 	if (hudOn) emu_hud_split(&emu, false, 0, NULL, 0, hudPx); /* (the old game's HUD split off) */
 	emu_hide_sprites(&emu, NULL, 0);
 	hideWhenProf = NULL;
@@ -7894,9 +7893,8 @@ static void ss_switch(const char* rom, const char* code) {
  * say. */
 
 static void patches_setup(const char* rom) {
-	uint8_t h[0xB0];
-	char code[5] = "????";
-	if (emu_rom_header(rom, h, sizeof(h))) memcpy(code, h + 0xAC, 4);
+	char code[GAME_CODE_LEN];
+	discid_read(rom, code);
 	patch_folder(cfg, rom, code, patchDir, sizeof(patchDir), true);
 	patch_choice_load(gp.patches, &patchChoice);
 	patchStarted = patchChoice;
@@ -8018,7 +8016,7 @@ static enum GameExit game_run_inner(Config* c, const char* rom, bool fromLibrary
 		/* a compilation: the profile of the game running in it (none yet) */
 		const MapProfile* gp = profile_find(emu.gameCode);
 		pickProf = gp && gp->pick ? gp : NULL;
-		snprintf(subCode, sizeof(subCode), "%.4s", emu.gameCode);
+		snprintf(subCode, sizeof(subCode), "%s", emu.gameCode);
 	}
 	ss_setup(rom, subCode);
 	for (int i = 0; i < nViews; ++i) {
@@ -9110,7 +9108,7 @@ static enum GameExit game_run_inner(Config* c, const char* rom, bool fromLibrary
 		if (pickProf && frameCount % 15 == 0) {
 			const char* pc = pickProf->pick(&emu);
 			if (!pc) pc = emu.gameCode;
-			if (strncmp(pc, subCode, 4)) ss_switch(rom, pc);
+			if (strcmp(pc, subCode)) ss_switch(rom, pc);
 		}
 
 		/* ---- map refresh */

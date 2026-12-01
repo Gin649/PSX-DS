@@ -419,9 +419,9 @@ bool emu_is_rom_name(const char* name) {
 
 bool emu_is_archive_name(const char* name) { (void)name; return false; }
 
-/* The PS1 build read the cartridge header (title at 0xA0, code at 0xAC).
- * Until PSX-DS reads a disc's serial, the header is made up: the file name
- * as the title and "PSX1" as the code. */
+/* GBA DS read the cartridge header (title at 0xA0, code at 0xAC). For a
+ * disc it's made up: the file name as the title and the first 4 letters of
+ * the disc's ID as the code (callers wanting the ID use discid_read). */
 bool emu_rom_header(const char* path, uint8_t* out, size_t n) {
 	struct stat st;
 	if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) return false;
@@ -434,7 +434,11 @@ bool emu_rom_header(const char* path, uint8_t* out, size_t n) {
 		if (len > n - 0xA0) len = n - 0xA0;
 		memcpy(out + 0xA0, base, len);
 	}
-	if (n >= 0xB0) memcpy(out + 0xAC, "PSX1", 4);
+	if (n >= 0xB0) {
+		char id[GAME_CODE_LEN];
+		discid_read(path, id);
+		memcpy(out + 0xAC, id, 4);
+	}
 	return true;
 }
 
@@ -529,7 +533,8 @@ bool emu_open(Emu* e, const char* romPath, const char* savePath, bool audio) {
 	card_load(s, savePath);
 
 	uint8_t h[0xC0];
-	if (emu_rom_header(romPath, h, sizeof h)) memcpy(e->gameCode, h + 0xAC, 4);
+	(void) h;
+	discid_read(romPath, e->gameCode);
 	size_t n;
 	uint8_t* head = emu_rom_read_all(romPath, &n);
 	if (head) {

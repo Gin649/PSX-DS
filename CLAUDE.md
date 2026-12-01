@@ -27,8 +27,10 @@ of GBA DS's name is gone.
   hardware functions (sprite rules, layers, HUD split, VRAM, OAM) are no-ops,
   kept until the code that calls them is reworked.
 - `src/profiles.c` is the second-screen engine; its game table is empty.
-  Games are added one at a time; each needs a disc ID (not read yet: every
-  game's code is PSX1 for now).
+  Games are added one at a time, by disc ID (`emu.gameCode`, such as
+  SLUS-00067: `src/discid.c` reads SYSTEM.CNF's BOOT line from .cue/.bin/.iso,
+  .chd (SwanStation's libchdr), .pbp and .m3u; `make test-discid`;
+  `psx-ds --supported GAME` prints it).
 - Keys: K_A right (Circle), K_B bottom (Cross), K_X top (Triangle), K_Y left
   (Square), L/R, L2/R2, L3/R3.
 

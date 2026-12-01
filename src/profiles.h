@@ -110,7 +110,7 @@ typedef struct {
 } RomPatch;
 
 typedef struct MapProfile {
-	const char* codes[4]; /* 4-char game codes this profile handles */
+	const char* codes[4]; /* the disc IDs this profile handles (SLUS-00067) */
 	const char* title;
 	const char* listName; /* name in the game list instead of the file name */
 
@@ -848,7 +848,7 @@ void profile_set_rom(const char* gameCode, uint32_t crc);
 /* A patch PSX-DS knows (docs/patches.md, src/dumps_data.h), by its file's
  * checksum: the CRC32 of the file without its last four bytes, and its size */
 typedef struct {
-	char code[5];      /* the release it's for ("" if not known) */
+	char code[16];     /* the release it's for ("" if not known) */
 	uint32_t id;
 	uint32_t size;
 	uint32_t base;     /* the ROM it's made for (0: any of the release's, or not known) */

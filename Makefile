@@ -35,7 +35,13 @@ LDFLAGS    += -L$(SDL_PREFIX)/lib -Wl,-rpath-link,$(SDL_PREFIX)/lib
 ZLIB       ?= -lz
 LIBS       := -lSDL2 $(ZLIB) -ldl -lpthread -lm
 
-CORE_SRC   := src/emu.c src/patch.c src/mapcap.c src/profiles.c src/logo_masks.c
+CORE_SRC   := src/emu.c src/discid.c src/patch.c src/mapcap.c src/profiles.c src/logo_masks.c
+# CHD images (disc IDs, discid.c): SwanStation's libchdr (BSD), built with CMake
+CHDR_DIR   := deps/swanstation/dep/libchdr
+CHDR_OUT   := $(OUT)/chdr
+CHDR_LIBS  := $(CHDR_OUT)/libchdr-static.a $(CHDR_OUT)/deps/lzma-25.01/libchdr-lzma.a \
+              $(CHDR_OUT)/deps/zstd-1.5.7/libzstd.a $(CHDR_OUT)/deps/miniz-3.1.1/libminiz.a
+CHDR_INC   := -I$(CHDR_DIR)/include -Ideps/swanstation/dep/libretro-common/include
 # RetroAchievements: rcheevos (MIT), vendored in third_party/rcheevos
 RC_DIR     := third_party/rcheevos
 RC_SRC     := $(wildcard $(RC_DIR)/src/*.c $(RC_DIR)/src/rapi/*.c $(RC_DIR)/src/rcheevos/*.c) $(RC_DIR)/src/rhash/md5.c
@@ -49,9 +55,14 @@ APP_SRC    := src/main.c src/config.c src/i18n.c src/i18n_data.c src/font.c src/
 
 all: $(OUT)/psx-ds
 
-$(OUT)/psx-ds: $(APP_SRC) src/*.h VERSION $(RC_OBJ) $(WEBP_OBJ)
+$(OUT)/psx-ds: $(APP_SRC) src/*.h VERSION $(RC_OBJ) $(WEBP_OBJ) $(CHDR_LIBS)
 	@mkdir -p $(OUT)
-	$(CC) $(CFLAGS) -DPSXDS_RA -I$(RC_DIR)/include -I$(RC_DIR)/src -I$(WEBP_DIR) -o $@ $(APP_SRC) $(RC_OBJ) $(WEBP_OBJ) $(LDFLAGS) $(LIBS)
+	$(CC) $(CFLAGS) $(CHDR_INC) -DPSXDS_RA -I$(RC_DIR)/include -I$(RC_DIR)/src -I$(WEBP_DIR) -o $@ $(APP_SRC) $(RC_OBJ) $(WEBP_OBJ) $(CHDR_LIBS) $(LDFLAGS) $(LIBS)
+
+$(CHDR_LIBS) &:
+	cmake -S $(CHDR_DIR) -B $(CHDR_OUT) -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+		-DCMAKE_C_COMPILER=$(CC) -DCMAKE_C_FLAGS="-I$(abspath deps/swanstation/dep/libretro-common/include)"
+	$(MAKE) -C $(CHDR_OUT) chdr-static
 
 $(OUT)/rcheevos/%.o: $(RC_DIR)/src/%.c $(wildcard $(RC_DIR)/include/*.h)
 	@mkdir -p $(dir $@)
@@ -64,14 +75,14 @@ $(OUT)/libwebp/%.o: $(WEBP_DIR)/src/%.c
 # development tools (host only; need libpng)
 tools: $(OUT)/harness
 
-$(OUT)/harness: tools/harness.c tools/png.c $(CORE_SRC) src/logo.c src/*.h
+$(OUT)/harness: tools/harness.c tools/png.c $(CORE_SRC) src/logo.c src/*.h $(CHDR_LIBS)
 	@mkdir -p $(OUT)
-	$(CC) $(CFLAGS) -o $@ tools/harness.c tools/png.c $(CORE_SRC) src/logo.c $(ZLIB) -lpng -ldl -lpthread -lm
+	$(CC) $(CFLAGS) $(CHDR_INC) -o $@ tools/harness.c tools/png.c $(CORE_SRC) src/logo.c $(CHDR_LIBS) $(ZLIB) -lpng -ldl -lpthread -lm
 
 clean:
 	rm -rf build
 
-.PHONY: all tools clean
+.PHONY: all tools clean test-discid
 
 # tests for the interface's language and its fonts (tools/test_i18n.c); DejaVu Sans is
 # only the stand-in fallback face for the font part
@@ -79,3 +90,10 @@ test-i18n: tools/test_i18n.c src/i18n.c src/textfont.c src/fonts_data.c
 	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) -o $(OUT)/test-i18n $^ -lm -lpthread
 	$(OUT)/test-i18n $(firstword $(wildcard /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf))
+
+# tests for reading disc IDs (tools/test_discid.c, on tools/make_test_discs.py's images)
+test-discid: tools/test_discid.c src/discid.c src/discid.h $(CHDR_LIBS)
+	@mkdir -p $(OUT)
+	$(CC) $(CFLAGS) $(CHDR_INC) -o $(OUT)/test-discid tools/test_discid.c src/discid.c $(CHDR_LIBS) -lpthread -lm
+	python3 tools/make_test_discs.py $(OUT)/discs
+	$(OUT)/test-discid $(OUT)/discs
