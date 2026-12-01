@@ -239,6 +239,11 @@ bool profile_user_remove(const char* code) {
 	return ok;
 }
 
+void profile_user_file(const char* code, const char* suffix, char* out, size_t n) {
+	if (userDir[0]) mkdir(userDir, 0755);
+	snprintf(out, n, "%s/%s%s", userDir, code, suffix);
+}
+
 bool profile_user_has(const char* code) {
 	return user_find(code) != NULL;
 }

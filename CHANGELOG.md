@@ -8,6 +8,7 @@
 - A DualShock with both analog sticks (Settings > Controls > Controller): analog on from the start, or switched with L1 + R1 + L3 + R3 for games that don't like it, or the first digital pad.
 - Menus: Cross selects and Circle goes back (Confirm button: Circle, for the Japanese way). Button prompts and menu text show PlayStation buttons.
 - Any game's map or menu on the second screen: pause menu → Second screen → **Record the map or menu button**, press the buttons that open it, then open the pause menu again. Kept for that game in `PSX-DS/screens/<disc ID>.txt`, which can be shared.
+- HUD pieces: pause menu → Second screen → **Pick HUD pieces**, box the game's own health bars and counters, and the second screen shows them live, over the map where they sit on the game screen or in a row under it. Kept in `PSX-DS/screens/<disc ID>-hud.txt`.
 - Game stats on the second screen: money, health, lives and such for about 1,000 games, read from the game as it plays (where to look comes from libretro's cheat lists, CC BY-SA 4.0). Settings > Second screen > Game stats: under the map, over it, or off, for each game or all games.
 - PSX-DS reads each disc's ID (such as SLUS-00067) from .cue, .bin, .iso, .chd, .pbp and .m3u files, so settings, cheats and (soon) second screens can be per game.
 - Android only: the ROCKNIX, BananaOS and Linux ports are removed (the desktop build stays, for development).

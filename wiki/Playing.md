@@ -38,6 +38,10 @@ In PSX-DS's own menus, **Cross** selects and **Circle** goes back (**Confirm but
 
 Changes made here are for the game you're playing; Settings in the game list sets them for all games.
 
+## HUD pieces
+
+The second screen can show parts of the game's own HUD (its health bars, counters, lives), live and in the game's own art: pause menu → **Second screen** → **Pick HUD pieces**, then drag a box round each piece on the paused picture (up to 4; **Undo**, **Clear**, **Done**). **Game stats** says where they go: **Over the map** puts them where they sit on the game screen, **Under the map** in a row below it. For now the HUD stays on the game's screen too. They're kept in `PSX-DS/screens/<disc ID>-hud.txt`, which can be shared. A game with HUD pieces shows them instead of its stats.
+
 ## Game stats
 
 For about 1,000 games, the second screen also shows a few of the game's numbers (money, health, lives, time...), read from the game as you play. Where each game keeps them comes from libretro's cheat lists, so some may be wrong or missing. **Game stats** on the pause menu's Second screen page puts them under the map, over its bottom edge, or turns them off, for this game or all games.

@@ -835,6 +835,8 @@ void profile_user_dir(const char* dir);
 bool profile_user_save(const char* gameCode, const MacroStep* steps, int n, int wait);
 bool profile_user_remove(const char* gameCode);
 bool profile_user_has(const char* gameCode);
+/* a file of the game's in that folder: <dir>/<disc ID><suffix> */
+void profile_user_file(const char* gameCode, const char* suffix, char* out, size_t n);
 /* Applies p's romPatch list (all of it, or nothing if any part doesn't
  * match); true if there was one and it went in. */
 bool profile_patch_rom(const MapProfile* p, Emu* e);

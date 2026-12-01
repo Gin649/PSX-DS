@@ -39,8 +39,14 @@ extern void web_sleep(unsigned ms) __attribute__((import_module("env"), import_n
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#include <errno.h>
 
 static void rec_add(uint32_t keys); /* (recording a second screen: below) */
+/* HUD pieces (below): boxes of the game's picture shown on the second screen */
+#define HUD_PIECES 4
+static SDL_Rect hudBox[HUD_PIECES];
+static int nHudBox;
+static bool hud_save(const char* code);
 #endif
 
 /* Times the game thread was taken off its core (involuntary context
@@ -3577,6 +3583,9 @@ static void draw_rows_page(int scr, const MenuGeom* mg) {
 			} else if (!strcmp(key, "@ss_forget")) {
 				label = tr("Forget the recorded screen");
 				help = N_("This game's second screen goes back to nothing");
+			} else if (!strcmp(key, "@hud_pick")) {
+				label = tr("Pick HUD pieces");
+				help = N_("Box the game's own health bars and counters: the second screen shows them live (where: Game stats)");
 			}
 			ui_font_text(scr, TF_BOLD, r.x + mg->pad, cy, lc, label, C_TEXT, -1);
 			ui_font_text(scr, TF_BOLD, r.x + r.w - mg->pad, cy, cap, "›", sel ? C_TEXT : C_DIS, 1);
@@ -3726,6 +3735,99 @@ void game_page_icon(int scr, int icon, SDL_Rect box, SDL_Color fg, SDL_Color bg)
 	draw_tab_icon(scr, icon, box, fg, bg);
 }
 
+/* ---- the HUD pieces' picker (Second screen > Pick HUD pieces): the paused
+ * game's picture on the touchscreen; drag a box round each piece */
+static bool hudPickOpen, hudDragging;
+static int hudDragX0, hudDragY0;
+static SDL_Rect hudDrag;
+static void draw_paused_label(int scr);
+
+typedef struct { SDL_Rect frame, undo, clear, done; int cap, noteY; } HudPickGeom;
+static HudPickGeom hud_pick_geom(int scr) {
+	HudPickGeom g;
+	SDL_Rect r = screens[scr].rect;
+	float px = ui_px(scr);
+	int pad = px * 4, bh = px * 16;
+	g.cap = px * 5;
+	int by = r.h - pad - bh, bw = (r.w - pad * 4) / 3;
+	g.undo = (SDL_Rect) { pad, by, bw, bh };
+	g.clear = (SDL_Rect) { pad * 2 + bw, by, bw, bh };
+	g.done = (SDL_Rect) { pad * 3 + bw * 2, by, bw, bh };
+	g.noteY = by - px * 8;
+	int aw = r.w - pad * 2, ah = g.noteY - px * 8 - pad;
+	int fw = aw, fh = fw * SCREEN_H / SCREEN_W;
+	if (fh > ah) fh = ah, fw = fh * SCREEN_W / SCREEN_H;
+	g.frame = (SDL_Rect) { (r.w - fw) / 2, pad + (ah - fh) / 2, fw, fh };
+	return g;
+}
+
+static void outline(int scr, SDL_Rect b, int t, SDL_Color c) {
+	ui_fill(scr, (SDL_Rect) { b.x, b.y, b.w, t }, c);
+	ui_fill(scr, (SDL_Rect) { b.x, b.y + b.h - t, b.w, t }, c);
+	ui_fill(scr, (SDL_Rect) { b.x, b.y, t, b.h }, c);
+	ui_fill(scr, (SDL_Rect) { b.x + b.w - t, b.y, t, b.h }, c);
+}
+
+static SDL_Rect hud_to_screen(const HudPickGeom* g, SDL_Rect b) {
+	return (SDL_Rect) { g->frame.x + b.x * g->frame.w / SCREEN_W, g->frame.y + b.y * g->frame.h / SCREEN_H,
+		                SDL_max(1, b.w * g->frame.w / SCREEN_W), SDL_max(1, b.h * g->frame.h / SCREEN_H) };
+}
+
+static void draw_hud_pick(int scr) {
+	HudPickGeom g = hud_pick_geom(scr);
+	SDL_Rect r = screens[scr].rect;
+	float px = ui_px(scr);
+	int rad = px * 3, t = SDL_max(2, (int) (px / 2));
+	ui_fill(scr, (SDL_Rect) { 0, 0, r.w, r.h }, (SDL_Color) { 10, 12, 24, 255 });
+	ui_image(scr, gameTex, SCREEN_W, SCREEN_H, "stretch", &g.frame);
+	for (int i = 0; i < nHudBox; ++i) outline(scr, hud_to_screen(&g, hudBox[i]), t, C_GOLD);
+	if (hudDragging && hudDrag.w > 0 && hudDrag.h > 0) outline(scr, hud_to_screen(&g, hudDrag), t, C_TEXT);
+	char note[160];
+	if (nHudBox < HUD_PIECES) snprintf(note, sizeof(note), tr("Drag a box round each part of the HUD to show on the second screen (%d of %d)"), nHudBox, HUD_PIECES);
+	else snprintf(note, sizeof(note), "%s", tr("That's 4 pieces: Undo to change one, or Done"));
+	int nc = g.cap * 4 / 5;
+	while (nc > px * 3 && ui_font_width(TF_BOLD, nc, note) > r.w - px * 8) --nc;
+	ui_font_text(scr, TF_BOLD, r.w / 2, g.noteY, nc, note, C_TEXT, 0);
+	const char* labels[3] = { tr("Undo"), tr("Clear"), tr("Done") };
+	SDL_Rect bs[3] = { g.undo, g.clear, g.done };
+	for (int i = 0; i < 3; ++i) {
+		ui_fill_round(scr, bs[i], i == 2 ? C_BTN_EDGE : C_BTN, rad);
+		ui_font_text(scr, TF_BOLD, bs[i].x + bs[i].w / 2, bs[i].y + bs[i].h / 2, g.cap, labels[i], i == 2 ? (SDL_Color) { 20, 16, 36, 255 } : C_TEXT, 0);
+	}
+}
+
+static void hud_pick_done(void) {
+	hudPickOpen = hudDragging = false;
+	bool ok = hud_save(emu.gameCode);
+	snprintf(menuNote, sizeof(menuNote), "%s", !ok ? tr("Couldn't save the HUD pieces") : nHudBox ? tr("Saved: the second screen shows these pieces") : tr("No HUD pieces: the second screen shows the stats, if the game has any"));
+	fprintf(stderr, "HUD pieces: %d saved\n", nHudBox);
+}
+
+static void hud_pick_pointer(const Pointer* p) {
+	if (p->screen != ui_touch_screen()) return;
+	HudPickGeom g = hud_pick_geom(p->screen);
+	int fx = (p->x - g.frame.x) * SCREEN_W / SDL_max(1, g.frame.w), fy = (p->y - g.frame.y) * SCREEN_H / SDL_max(1, g.frame.h);
+	fx = SDL_clamp(fx, 0, SCREEN_W - 1), fy = SDL_clamp(fy, 0, SCREEN_H - 1);
+	if (p->kind == 1) {
+		if (in_rect(g.undo, p->x, p->y)) {
+			if (nHudBox) --nHudBox;
+		} else if (in_rect(g.clear, p->x, p->y)) {
+			nHudBox = 0;
+		} else if (in_rect(g.done, p->x, p->y)) {
+			hud_pick_done();
+		} else if (in_rect(g.frame, p->x, p->y) && nHudBox < HUD_PIECES) {
+			hudDragging = true, hudDragX0 = fx, hudDragY0 = fy;
+			hudDrag = (SDL_Rect) { fx, fy, 0, 0 };
+		}
+	} else if (hudDragging && (p->kind == 3 || p->kind == 2)) {
+		hudDrag = (SDL_Rect) { SDL_min(fx, hudDragX0), SDL_min(fy, hudDragY0), abs(fx - hudDragX0), abs(fy - hudDragY0) };
+		if (p->kind == 2) {
+			hudDragging = false;
+			if (hudDrag.w >= 4 && hudDrag.h >= 4) hudBox[nHudBox++] = hudDrag;
+		}
+	}
+}
+
 static void draw_menu(void) {
 	static SDL_Texture* shoulderTex[2][2]; /* L1, R1 prompts, per view */
 	static int shoulderW, shoulderH;
@@ -3770,6 +3872,11 @@ static void draw_menu(void) {
 			int o = ui_other_screen();
 			draw_paused_label(o);
 		}
+		return;
+	}
+	if (hudPickOpen) {
+		draw_hud_pick(scr);
+		if (nScreens > 1) draw_paused_label(ui_other_screen());
 		return;
 	}
 	if (preview) {
@@ -7338,8 +7445,80 @@ static void make_combat_canvas(void) {
 static Stat stats[STATS_MAX];
 static int nStats;
 
+/* ---- HUD pieces (Second screen > Pick HUD pieces): parts of the game's own
+ * picture (its health bar, its counters) shown live on the second screen, in
+ * place of the stats: as they sit on the game screen, over the map picture
+ * (Over the map), or in a row under it where there's room (Under the map).
+ * Kept in screens/<disc ID>-hud.txt: "hud = x,y,w,h ..." (game pixels). */
+static void hud_load(const char* code) {
+	nHudBox = 0;
+	char path[1100];
+	profile_user_file(code, "-hud.txt", path, sizeof(path));
+	FILE* f = fopen(path, "r");
+	if (!f) return;
+	char line[512];
+	while (fgets(line, sizeof(line), f)) {
+		if (strncmp(line, "hud", 3) || !strchr(line, '=')) continue;
+		char* q = strchr(line, '=') + 1;
+		int x, y, w, h, used;
+		while (nHudBox < HUD_PIECES && sscanf(q, " %d,%d,%d,%d%n", &x, &y, &w, &h, &used) == 4) {
+			x = SDL_clamp(x, 0, SCREEN_W - 1), y = SDL_clamp(y, 0, SCREEN_H - 1);
+			w = SDL_clamp(w, 1, SCREEN_W - x), h = SDL_clamp(h, 1, SCREEN_H - y);
+			hudBox[nHudBox++] = (SDL_Rect) { x, y, w, h };
+			q += used;
+		}
+	}
+	fclose(f);
+}
+
+static bool hud_save(const char* code) {
+	char path[1100];
+	profile_user_file(code, "-hud.txt", path, sizeof(path));
+	if (!nHudBox) return remove(path) == 0 || errno == ENOENT;
+	FILE* f = fopen(path, "w");
+	if (!f) return false;
+	fprintf(f, "# PSX-DS: the HUD pieces of %s shown on the second screen (x,y,w,h in the game's 640x480 picture)\nhud =", code);
+	for (int i = 0; i < nHudBox; ++i) fprintf(f, " %d,%d,%d,%d", hudBox[i].x, hudBox[i].y, hudBox[i].w, hudBox[i].h);
+	fprintf(f, "\n");
+	return fclose(f) == 0;
+}
+
+static void draw_hud_pieces(int s) {
+	SDL_Rect r = screens[s].rect;
+	SDL_Rect img = ui_image_rect(s, SCREEN_W, SCREEN_H, cfg->mapScale);
+	float k = (float) img.w / SCREEN_W;
+	if (cfg->stats == 1) {
+		/* in a row under the picture, as big as the picture's scale lets them be */
+		int edge = overlay_on(s) ? (int) (ui_px(s) * 8) : 0; /* (the bezel round the picture) */
+		int below = r.h - (img.y + img.h) - edge, totalW = 0, maxH = 0;
+		for (int i = 0; i < nHudBox; ++i) totalW += hudBox[i].w, maxH = SDL_max(maxH, hudBox[i].h);
+		int gap = SCREEN_W / 40;
+		totalW += gap * (nHudBox - 1);
+		float kk = SDL_min(k, SDL_min((float) (below - 4) / maxH, (float) img.w / totalW));
+		if (kk >= k * 0.5f) {
+			int x = img.x + (int) (img.w - totalW * kk) / 2, y0 = img.y + img.h + edge + (int) (below - maxH * kk) / 2;
+			for (int i = 0; i < nHudBox; ++i) {
+				SDL_Rect d = { x, y0 + (int) ((maxH - hudBox[i].h) * kk / 2), (int) (hudBox[i].w * kk), (int) (hudBox[i].h * kk) };
+				ui_image_part(s, gameTex, hudBox[i], d);
+				x += (int) ((hudBox[i].w + gap) * kk);
+			}
+			return;
+		}
+	}
+	/* where they are on the game screen, over the picture */
+	for (int i = 0; i < nHudBox; ++i) {
+		SDL_Rect d = { img.x + (int) (hudBox[i].x * k), img.y + (int) (hudBox[i].y * k), (int) (hudBox[i].w * k + 0.5f), (int) (hudBox[i].h * k + 0.5f) };
+		ui_image_part(s, gameTex, hudBox[i], d);
+	}
+}
+
 static void draw_stats(int s) {
-	if (!nStats || !cfg->stats) return;
+	if (!cfg->stats) return;
+	if (nHudBox) {
+		draw_hud_pieces(s);
+		return;
+	}
+	if (!nStats) return;
 	char text[200] = "";
 	size_t o = 0;
 	for (int i = 0; i < nStats && o < sizeof(text) - 40; ++i) {
@@ -7352,10 +7531,11 @@ static void draw_stats(int s) {
 	float px = ui_px(s);
 	int cap = px * 5, h = cap * 2 + (int) (px * 2);
 	while (cap > px * 3 && ui_font_width(TF_BOLD, cap, text) > img.w - cap * 2) --cap;
-	int below = r.h - (img.y + img.h);
+	int edge = overlay_on(s) ? (int) (px * 8) : 0; /* (the bezel round the picture) */
+	int below = r.h - (img.y + img.h) - edge;
 	SDL_Rect box;
 	if (cfg->stats == 1 && below >= h) {
-		box = (SDL_Rect) { img.x, img.y + img.h + (below - h) / 2, img.w, h };
+		box = (SDL_Rect) { img.x, img.y + img.h + edge + (below - h) / 2, img.w, h };
 	} else {
 		box = (SDL_Rect) { img.x, img.y + img.h - h, img.w, h };
 		ui_fill(s, box, (SDL_Color) { 0, 0, 0, 170 });
@@ -7527,6 +7707,7 @@ static void open_menu(void) {
 	menuPressed = -1;
 	menuNote[0] = 0;
 	armedItem = -1;
+	hudPickOpen = hudDragging = false;
 	if (rec.on) rec_finish();
 }
 
@@ -7634,6 +7815,14 @@ static void row_change(const char* key, int dir, bool all) {
 	}
 	if (!strcmp(key, "@ss_forget")) {
 		rec_forget();
+		return;
+	}
+	if (!strcmp(key, "@hud_pick")) {
+		if (!strcmp(emu.gameCode, GAME_CODE_NONE)) {
+			snprintf(menuNote, sizeof(menuNote), "%s", tr("This disc's ID can't be read, so its HUD can't be kept"));
+			return;
+		}
+		hudPickOpen = true, hudDragging = false;
 		return;
 	}
 	const Setting* st = config_setting(key);
@@ -7866,6 +8055,7 @@ static void take_screenshot(void) {
  * the HUD split, the fights' picture. */
 static void ss_setup(const char* rom, const char* code) {
 	nStats = stats_find(code, stats);
+	hud_load(code);
 	if (nStats) fprintf(stderr, "stats: %d for %s\n", nStats, code);
 	mapW = SCREEN_W;
 	mapH = SCREEN_H;
@@ -8222,6 +8412,7 @@ static enum GameExit game_run_inner(Config* c, const char* rom, bool fromLibrary
 	ROW(PG_SPEED, "auto_load");
 	ROW(PG_MAP, "@ss_record");
 	ROW(PG_MAP, "@ss_forget");
+	ROW(PG_MAP, "@hud_pick");
 	ROW(PG_MAP, "map");
 	ROW(PG_MAP, "stats");
 	ROW(PG_MAP, "map_interval");
@@ -8643,6 +8834,10 @@ static enum GameExit game_run_inner(Config* c, const char* rom, bool fromLibrary
 				}
 				continue;
 			}
+			if (hudPickOpen) {
+				hud_pick_pointer(&p);
+				continue;
+			}
 			if (ovlOpen) {
 				if (p.kind == 1) {
 					ignorePointerUp = false;
@@ -8894,6 +9089,9 @@ static enum GameExit game_run_inner(Config* c, const char* rom, bool fromLibrary
 			else if (btn_pressed(B_A)) pick_close(true);
 			else if (btn_pressed(B_B)) pick_close(false);
 			else if (btn_pressed(B_START)) pick_close(true), ovl_close_all(), menuOpen = false;
+		} else if (menuOpen && hudPickOpen) {
+			if (btn_pressed(B_A) || btn_pressed(B_B)) hud_pick_done();
+			else if (btn_pressed(B_X) && nHudBox) --nHudBox;
 		} else if (menuOpen && ovlOpen) {
 			int rows[8], n = ovl_rows(rows);
 			if (btn_pressed(B_DOWN)) ovlSel = SDL_min(n - 1, ovlSel + 1);

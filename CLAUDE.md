@@ -38,6 +38,11 @@ of GBA DS's name is gone.
   `tools/make_stats.py LIBRETRO_DATABASE` (a sparse checkout of libretro/libretro-database:
   `cht/Sony - PlayStation`, `metadat/redump`) from cheats named "Infinite X" that write one
   address, keyed by disc ID; CC BY-SA 4.0 (credited in the licence notes).
+- HUD pieces (game.c hud_*, draw_hud_pieces, the picker draw_hud_pick): boxes of the
+  game's 640x480 picture copied live from gameTex (ui_image_part) to the second screen;
+  `screens/<ID>-hud.txt` (`hud = x,y,w,h ...`). Next: hide them on the top screen with a
+  SwanStation GPU hook (save what's under a primitive drawn inside a box, keep its pixels
+  for the second screen, put back what was under it).
 - Keys: K_A right (Circle), K_B bottom (Cross), K_X top (Triangle), K_Y left
   (Square), L/R, L2/R2, L3/R3.
 

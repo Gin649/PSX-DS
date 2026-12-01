@@ -1412,7 +1412,7 @@ static void font_text_raw(int screen, int font, int x, int cy, int capPx, const 
  * showing the last picture. The second screen is drawn by the GPU into the
  * second display's window (android_second_begin/_end) or, failing that, by
  * a software renderer into views[1].surf. */
-enum { OP_IMAGE, OP_PIXELS, OP_FILL, OP_ROUND, OP_TEXT, OP_LABEL, OP_CLIP, OP_NOCLIP };
+enum { OP_IMAGE, OP_PART, OP_PIXELS, OP_FILL, OP_ROUND, OP_TEXT, OP_LABEL, OP_CLIP, OP_NOCLIP };
 typedef struct {
 	int kind, screen;
 	SDL_Texture* const* tex; /* per-view array, as passed in */
@@ -1523,6 +1523,7 @@ static bool sw_render(int v) {
 		DrawOp* o = &rv->ops[i];
 		switch (o->kind) {
 		case OP_IMAGE: ui_image(o->screen, o->tex, o->a, o->b, o->mode, o->hasRect ? &o->r : NULL); break;
+		case OP_PART: ui_image_part(o->screen, o->tex, (SDL_Rect) { o->a, o->b, o->c, o->d }, o->r); break;
 		case OP_PIXELS: ui_image_pixels(o->screen, o->tex, o->a, o->b, o->mode, o->d); break;
 		case OP_FILL: ui_fill(o->screen, o->r, o->col); break;
 		case OP_ROUND: ui_fill_round(o->screen, o->r, o->col, o->a); break;
@@ -1822,6 +1823,18 @@ void ui_image(int screen, SDL_Texture* const* texPerView, int w, int h, const ch
 	SDL_Rect dst;
 	fit_rect(&area, w, h, mode, &dst);
 	SDL_RenderCopy(views[s->view].ren, texPerView[s->view], NULL, &dst);
+}
+
+void ui_image_part(int screen, SDL_Texture* const* texPerView, SDL_Rect src, SDL_Rect dstLocal) {
+	RECORD(screen, OP_PART) {
+		rec_tex(o, texPerView);
+		o->a = src.x, o->b = src.y, o->c = src.w, o->d = src.h;
+		o->r = dstLocal, o->hasRect = true;
+		return;
+	}
+	Screen* s = &screens[screen];
+	SDL_Rect dst = { dstLocal.x + s->rect.x, dstLocal.y + s->rect.y, dstLocal.w, dstLocal.h };
+	SDL_RenderCopy(views[s->view].ren, texPerView[s->view], &src, &dst);
 }
 
 
