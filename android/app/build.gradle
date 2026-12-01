@@ -51,6 +51,8 @@ android {
                 arguments "-DANDROID_STL=c++_static",
                         "-DPSXDS_SDL_SRC=${sdlDir}",
                         "-DPSXDS_VERSION=${appVersion}"
+                // (only the app's libraries: not the test programs of libchdr's tree)
+                targets "main", "SDL2"
             }
         }
     }
