@@ -34,9 +34,20 @@ In PSX-DS's own menus, **Cross** selects and **Circle** goes back (**Confirm but
 - **Screens**: Swap Screens, the overlays, screen shapes and placement.
 - **Controls**: the buttons, as in Settings.
 - **Speed**: fast forward, Show FPS, Match Display Rate, Frame Buffer.
-- **Second screen** (the pin): the map's settings, for games that have one.
+- **Second screen** (the pin): **Record the map or menu button** (see below), **Forget the recorded screen**, and the map's settings.
 
 Changes made here are for the game you're playing; Settings in the game list sets them for all games.
+
+## Putting a game's map or menu on the second screen
+
+Any game can show one of its own screens (its map, its pause menu, a status screen) on the second screen:
+
+1. Play to a spot where the screen you want can be opened.
+2. Open the pause menu, go to the **Second screen** page (the pin) and choose **Record the map or menu button**. The game carries on.
+3. Press the buttons that open that screen (up to 8 presses, for example **START**, then **Triangle** for the map), wait until it's fully up, then open the pause menu again.
+4. Close the screen in the game yourself and play on. The second screen now shows that screen, brought up to date every second (**Map refresh**) from a hidden copy of the game: your game isn't paused or touched.
+
+It's kept for that game (by its disc ID) in `PSX-DS/screens/<disc ID>.txt`, a small text file you can share: put someone else's in your `screens` folder and the game has it too. **Forget the recorded screen** takes it away. If the picture is the wrong screen, record it again from a spot where those buttons always open it.
 
 ## The quick bar
 

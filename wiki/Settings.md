@@ -63,6 +63,8 @@ Every setting can also be written in `PSX-DS/psx-ds.cfg` as a `key = value` line
 
 | Setting | What it does |
 |---|---|
+| Record the map or menu button | (Pause menu only.) Records the buttons that open the game's map or menu; see Playing. |
+| Forget the recorded screen | (Pause menu only.) Takes the recorded screen away. |
 | Second screen (`map`) | Off: every game plays on one screen. |
 | Map refresh (`map_interval`) | How often the map is brought up to date. Shorter can make the sound crackle on a slow device. |
 

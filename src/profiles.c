@@ -1,6 +1,6 @@
 #include "profiles.h"
 
-
+#include <sys/stat.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -115,9 +115,138 @@ void profile_set_rom(const char* gameCode, uint32_t crc) {
 	fprintf(stderr, "profile: colours swapped for the patched ROM %08x (%d)\n", crc, romSwap->n);
 }
 
+/* ---- screens the player recorded: <dir>/<disc ID>.txt, lines
+ *   open = FRAMES:KEYS FRAMES:KEYS ...   (KEYS: emu.h K_* bits, in hex)
+ *   wait = FRAMES
+ * Read once a game (cached, along with the games that have none). */
+static char userDir[1024];
+typedef struct {
+	char code[GAME_CODE_LEN];
+	MapProfile* prof; /* NULL: no file */
+} UserProf;
+static UserProf* users;
+static int nUsers, capUsers;
+static pthread_mutex_t usersLock = PTHREAD_MUTEX_INITIALIZER;
+
+void profile_user_dir(const char* dir) {
+	pthread_mutex_lock(&usersLock);
+	snprintf(userDir, sizeof(userDir), "%s", dir);
+	for (int i = 0; i < nUsers; ++i) free(users[i].prof); /* (kept profiles' pointers: none, the dir is set at startup) */
+	nUsers = 0;
+	pthread_mutex_unlock(&usersLock);
+}
+
+static void user_path(const char* code, char* out, size_t n) {
+	snprintf(out, n, "%s/%s.txt", userDir, code);
+}
+
+static MapProfile* user_read(const char* code) {
+	char path[1100];
+	user_path(code, path, sizeof(path));
+	FILE* f = fopen(path, "r");
+	if (!f) return NULL;
+	MapProfile* p = calloc(1, sizeof(*p));
+	char line[1024];
+	int n = 0;
+	while (fgets(line, sizeof(line), f)) {
+		if (!strncmp(line, "open", 4) && strchr(line, '=')) {
+			char* q = strchr(line, '=') + 1;
+			int frames, used;
+			unsigned keys;
+			while (n < 16 && sscanf(q, " %d:%x%n", &frames, &keys, &used) == 2) {
+				if (frames > 0) p->open[n].frames = frames, p->open[n].keys = keys & 0xFFFF, ++n;
+				q += used;
+			}
+		} else if (!strncmp(line, "wait", 4) && strchr(line, '=')) {
+			p->recordedWait = atoi(strchr(line, '=') + 1);
+		}
+	}
+	fclose(f);
+	if (!n) {
+		free(p);
+		return NULL;
+	}
+	if (p->recordedWait < 0) p->recordedWait = 0;
+	if (p->recordedWait > 600) p->recordedWait = 600;
+	char* c = malloc(GAME_CODE_LEN);
+	snprintf(c, GAME_CODE_LEN, "%s", code);
+	p->codes[0] = c;
+	p->title = "Recorded screen";
+	p->recorded = true;
+	p->settleMax = 240;
+	p->stableFrames = 4;
+	p->maxDiff = SCREEN_W * SCREEN_H / 50; /* (menus' moving backgrounds and cursors) */
+	p->crop_w = SCREEN_W, p->crop_h = SCREEN_H;
+	return p;
+}
+
+static const MapProfile* user_find(const char* code) {
+	if (!userDir[0] || !code || !code[0]) return NULL;
+	pthread_mutex_lock(&usersLock);
+	MapProfile* p = NULL;
+	int i;
+	for (i = 0; i < nUsers && strcmp(users[i].code, code); ++i) {}
+	if (i < nUsers) {
+		p = users[i].prof;
+	} else {
+		p = user_read(code);
+		if (nUsers == capUsers) {
+			capUsers = capUsers ? capUsers * 2 : 64;
+			users = realloc(users, sizeof(*users) * capUsers);
+		}
+		snprintf(users[nUsers].code, GAME_CODE_LEN, "%s", code);
+		users[nUsers++].prof = p;
+	}
+	pthread_mutex_unlock(&usersLock);
+	return p;
+}
+
+/* the cached entry for code dropped (read again next time); its profile is
+ * kept (a capture may hold it) */
+static void user_forget(const char* code) {
+	pthread_mutex_lock(&usersLock);
+	for (int i = 0; i < nUsers; ++i) {
+		if (!strcmp(users[i].code, code)) {
+			users[i] = users[--nUsers];
+			break;
+		}
+	}
+	pthread_mutex_unlock(&usersLock);
+}
+
+bool profile_user_save(const char* code, const MacroStep* steps, int n, int wait) {
+	if (!userDir[0] || n <= 0) return false;
+	mkdir(userDir, 0755);
+	char path[1100];
+	user_path(code, path, sizeof(path));
+	FILE* f = fopen(path, "w");
+	if (!f) return false;
+	fprintf(f, "# PSX-DS: the second screen for %s, recorded in the pause menu.\n"
+	           "# open: what the hidden copy presses (frames:buttons); wait: frames after\n", code);
+	fprintf(f, "open =");
+	for (int i = 0; i < n && i < 16; ++i) fprintf(f, " %d:%04x", steps[i].frames, (unsigned) steps[i].keys);
+	fprintf(f, "\nwait = %d\n", wait);
+	bool ok = fclose(f) == 0;
+	user_forget(code);
+	return ok;
+}
+
+bool profile_user_remove(const char* code) {
+	char path[1100];
+	user_path(code, path, sizeof(path));
+	bool ok = remove(path) == 0;
+	user_forget(code);
+	return ok;
+}
+
+bool profile_user_has(const char* code) {
+	return user_find(code) != NULL;
+}
+
 const MapProfile* profile_find(const char* gameCode) {
 	if (romSwap && !strcmp(romSwap->code, gameCode)) return &swapped;
-	return find_unswapped(gameCode);
+	const MapProfile* p = find_unswapped(gameCode);
+	return p ? p : user_find(gameCode);
 }
 
 static const MapProfile* find_unswapped(const char* gameCode) {

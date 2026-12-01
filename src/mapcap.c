@@ -529,16 +529,17 @@ static const char* do_capture_(MapCapture* mc, const void* state) {
 	 * the probes can't tell it apart from whatever is showing (or the player
 	 * has the map open themselves). Either way, don't trust a capture. */
 	emu_frame(s, 0);
-	if (map_up(p, s)) {
+	if (!p->recorded && map_up(p, s)) {
 		return "screen already looks like the map";
 	}
 	/* (openAlt: the game's other way to the map, from where it's asked for) */
 	const MacroStep* open = p->openAlt[0].frames && memprobes_match(p->openAltIf, 2, s) ? p->openAlt : p->open;
-	for (int i = 0; i < 8 && open[i].frames; ++i) {
+	for (int i = 0; i < 16 && open[i].frames; ++i) {
 		for (int f = 0; f < open[i].frames; ++f) {
 			emu_frame(s, open[i].keys);
 		}
 	}
+	for (int f = 0; p->recorded && f < p->recordedWait && !mc->cancel; ++f) emu_frame(s, 0);
 	if (p->open2[0].frames) {
 		int limit = p->openWithin ? p->openWithin : p->settleMax;
 		int g = 0;
@@ -561,7 +562,7 @@ static const char* do_capture_(MapCapture* mc, const void* state) {
 		if (!everUp && p->openWithin && f - base >= p->openWithin) {
 			if (presses < p->openTries) {
 				/* ignored for now: press it again */
-				for (int i = 0; i < 8 && open[i].frames; ++i) {
+				for (int i = 0; i < 16 && open[i].frames; ++i) {
 					for (int g = 0; g < open[i].frames; ++g) emu_frame(s, open[i].keys);
 				}
 				++presses, base = f;
@@ -586,7 +587,9 @@ static const char* do_capture_(MapCapture* mc, const void* state) {
 		memcpy(mc->prev, mc->work[0], n * sizeof(uint32_t));
 		havePrev = true;
 	}
-	if (f >= p->settleMax) {
+	if (f >= p->settleMax && p->recorded) {
+		crop(mc, s->fb, mc->work[0]); /* (a recorded screen that never holds still: as it is now) */
+	} else if (f >= p->settleMax) {
 		return everUp ? "map screen never settled" : "map screen did not appear";
 	}
 	if (mc->clean && p->underRect[0].x1) {

@@ -120,9 +120,14 @@ static uint32_t parse_btns(const char* s) {
 	uint32_t m = 0;
 	char buf[128];
 	snprintf(buf, sizeof(buf), "%s", s);
+	/* PlayStation names too, by position (SDL's A is the bottom button) */
+	static const struct { const char* ps; int b; } alias[] = { { "CROSS", 0 }, { "CIRCLE", 1 }, { "SQUARE", 2 }, { "TRIANGLE", 3 }, { "L1", 7 }, { "R1", 8 } };
 	for (char* t = strtok(buf, "+"); t; t = strtok(NULL, "+")) {
 		for (int i = 0; i < B_COUNT; ++i) {
 			if (!strcmp(t, names[i])) m |= 1u << i;
+		}
+		for (size_t i = 0; i < sizeof(alias) / sizeof(*alias); ++i) {
+			if (!strcmp(t, alias[i].ps)) m |= 1u << alias[i].b;
 		}
 	}
 	return m;

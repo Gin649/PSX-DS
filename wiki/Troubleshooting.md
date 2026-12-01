@@ -32,4 +32,4 @@ Use **Swap Disc** in the pause menu. It only works for games set up as an `.m3u`
 
 ## The second screen is empty
 
-Only games with second-screen support show anything there yet (see [[Supported games]]). **Second screen** must be on (Settings → Second screen).
+A game shows something there once you've recorded the screen it should show (pause menu → Second screen → **Record the map or menu button**; see Playing). **Second screen** must be on (Settings → Second screen).

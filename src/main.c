@@ -177,6 +177,15 @@ int main(int argc, char** argv) {
 		char* colon = strchr(bios, ':');
 		if (colon) *colon = 0;
 		emu_set_dirs(bios, cfg.stateDir);
+		/* recorded second screens: screens/ beside states/ (PSX-DS/screens on Android) */
+		char screens[1100];
+		snprintf(screens, sizeof(screens), "%s", cfg.stateDir);
+		size_t len = strlen(screens);
+		while (len > 1 && screens[len - 1] == '/') screens[--len] = 0;
+		char* slash = strrchr(screens, '/');
+		if (slash && slash[1]) snprintf(slash + 1, sizeof(screens) - (size_t) (slash + 1 - screens), "screens");
+		else snprintf(screens, sizeof(screens), "screens");
+		profile_user_dir(screens);
 		emu_set_option("swanstation_CPU_FastmemMode", "LUT");
 		emu_set_option("swanstation_GPU_Renderer", "Software");
 		emu_set_option("swanstation_Display_ShowOSDMessages", "false");

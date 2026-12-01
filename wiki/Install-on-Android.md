@@ -36,6 +36,7 @@ Everything except the memory cards lives in a **`PSX-DS`** folder on the interna
 | `PSX-DS/cheats/` | your RetroArch `.cht` cheat files (subfolders are fine) |
 | `PSX-DS/overlays/` | your own overlay PNGs (see [[Overlays]]) |
 | `PSX-DS/logos/` | your own logo images, shown on the second screen |
+| `PSX-DS/screens/` | the map or menu screens you recorded, one file a game (see [[Playing]]) |
 | `PSX-DS/screenshots/` | Take Screenshot's PNGs |
 | `PSX-DS/bug-reports/` | bug reports from the quick bar's bug button |
 | `PSX-DS/psx-ds.cfg` | optional: settings from [[Settings]] (create it; only the lines you want to change) |

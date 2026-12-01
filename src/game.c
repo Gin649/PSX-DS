@@ -38,6 +38,8 @@ extern void web_sleep(unsigned ms) __attribute__((import_module("env"), import_n
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+
+static void rec_add(uint32_t keys); /* (recording a second screen: below) */
 #endif
 
 /* Times the game thread was taken off its core (involuntary context
@@ -807,6 +809,7 @@ static void run_frame(uint32_t keys) {
 	twinFrameKeys = keys;
 	for (int i = 0; i < TWINS; ++i) if (twins[i].up) twin_work_start(i, twin_second, &twins[i]);
 	emu_set_sticks(&emu, padAxes); /* the DualShock's sticks */
+	rec_add(keys & 0xFFFF);
 	emu_frame(&emu, keys & 0xFFFF);
 	++bugFrame;
 	for (int i = 0; i < TWINS; ++i) if (twins[i].up) twin_work_wait(i);
@@ -1579,6 +1582,22 @@ static void draw_cheats(int scr) {
  * follow which (a UPS, BPS or xdelta is made for the unchanged ROM) and which
  * change the same bytes. */
 static const char* romPath; /* (the game's ROM; set by game_run) */
+
+/* ---- recording a second screen (Second screen > Record the map or menu
+ * button): the buttons the player presses from then until they open the
+ * menu, kept as the game's recorded screen (profiles.c), which the hidden
+ * copy presses to bring that screen up for the second screen. */
+#define REC_MAX (60 * 60) /* frames: a minute */
+static struct {
+	bool on;
+	uint32_t* keys;
+	int n;
+} rec;
+
+static void rec_add(uint32_t keys) {
+	if (!rec.on) return;
+	if (rec.n < REC_MAX) rec.keys[rec.n++] = keys;
+}
 static PatchChoice patchChoice;  /* as chosen (saved as it changes) */
 static PatchChoice patchStarted; /* as the game started */
 static char patchDir[1024];
@@ -3549,9 +3568,18 @@ static void draw_rows_page(int scr, const MenuGeom* mg) {
 		const char* key = rowKeys[curPage][i - 1];
 		int cy = r.y + r.h / 2, lc = cap * 9 / 10;
 		if (key[0] == '@') {
-			ui_font_text(scr, TF_BOLD, r.x + mg->pad, cy, lc, "Overlay colors and logo", C_TEXT, -1);
+			const char* label = tr("Overlay colors and logo");
+			const char* help = N_("Opens the bezel's own page, for whichever the game or all games have");
+			if (!strcmp(key, "@ss_record")) {
+				label = tr("Record the map or menu button");
+				help = N_("Press the buttons that open the game's map or pause menu, then open this menu: the second screen shows that screen");
+			} else if (!strcmp(key, "@ss_forget")) {
+				label = tr("Forget the recorded screen");
+				help = N_("This game's second screen goes back to nothing");
+			}
+			ui_font_text(scr, TF_BOLD, r.x + mg->pad, cy, lc, label, C_TEXT, -1);
 			ui_font_text(scr, TF_BOLD, r.x + r.w - mg->pad, cy, cap, "›", sel ? C_TEXT : C_DIS, 1);
-			if (sel) note = N_("Opens the bezel's own page, for whichever the game or all games have");
+			if (sel) note = help;
 			continue;
 		}
 		const Setting* st = config_setting(key);
@@ -7391,6 +7419,66 @@ static SDL_Rect ach_area(int scr) {
 	return (SDL_Rect) { px * 4, px * 25, r.w - px * 8, r.h - px * 27 };
 }
 
+static void ss_switch(const char* rom, const char* code);
+
+static void rec_start(void) {
+	if (!strcmp(emu.gameCode, GAME_CODE_NONE)) {
+		snprintf(menuNote, sizeof(menuNote), "%s", tr("This disc's ID can't be read, so its screen can't be recorded"));
+		return;
+	}
+	if (!rec.keys) rec.keys = malloc(sizeof(*rec.keys) * REC_MAX);
+	if (!rec.keys) return;
+	rec.n = 0;
+	rec.on = true;
+	menuOpen = false;
+	ui_osd_long("%s", tr("Recording: press the buttons that open the map or menu, then open this menu"));
+	fprintf(stderr, "second screen: recording\n");
+}
+
+/* the menu opened: what was pressed becomes the game's recorded screen */
+static void rec_finish(void) {
+	rec.on = false;
+	int end = rec.n;
+	/* the buttons that opened this menu (SELECT + START) aren't the game's */
+	while (end > 0 && rec.keys[end - 1] && !(rec.keys[end - 1] & ~(uint32_t) (K_SELECT | K_START))) --end;
+	int first = 0, last = end;
+	while (first < end && !rec.keys[first]) ++first;
+	while (last > first && !rec.keys[last - 1]) --last;
+	if (first >= last) {
+		snprintf(menuNote, sizeof(menuNote), "%s", tr("Nothing recorded: no buttons were pressed"));
+		return;
+	}
+	MacroStep steps[16];
+	int n = 0;
+	for (int i = first; i < last;) {
+		int j = i;
+		while (j < last && rec.keys[j] == rec.keys[i]) ++j;
+		if (n == 16) {
+			snprintf(menuNote, sizeof(menuNote), "%s", tr("Too many presses to record: up to 8 buttons"));
+			return;
+		}
+		steps[n].keys = rec.keys[i], steps[n].frames = j - i, ++n;
+		i = j;
+	}
+	int wait = SDL_min(end - last, 60); /* (longer: the picture is taken once it holds still) */
+	if (!profile_user_save(emu.gameCode, steps, n, wait)) {
+		snprintf(menuNote, sizeof(menuNote), "%s", tr("Couldn't save the recorded screen"));
+		return;
+	}
+	fprintf(stderr, "second screen: recorded %d steps, then %d frames\n", n, wait);
+	ss_switch(romPath, emu.gameCode);
+	snprintf(menuNote, sizeof(menuNote), "%s", tr("Recorded: the second screen shows it from now on"));
+}
+
+static void rec_forget(void) {
+	if (!profile_user_has(emu.gameCode) || !profile_user_remove(emu.gameCode)) {
+		snprintf(menuNote, sizeof(menuNote), "%s", tr("Nothing recorded for this game"));
+		return;
+	}
+	ss_switch(romPath, emu.gameCode);
+	snprintf(menuNote, sizeof(menuNote), "%s", tr("The recorded screen is gone"));
+}
+
 static void open_menu(void) {
 	bar_close();
 	barShown = 0;
@@ -7405,6 +7493,7 @@ static void open_menu(void) {
 	menuPressed = -1;
 	menuNote[0] = 0;
 	armedItem = -1;
+	if (rec.on) rec_finish();
 }
 
 /* ---- settings in layers (docs/MENUS.md): states/prefs.cfg for all games,
@@ -7503,6 +7592,14 @@ static void row_change(const char* key, int dir, bool all) {
 		ovlOpen = true;
 		ovlSel = 0;
 		ovlPress = -1;
+		return;
+	}
+	if (!strcmp(key, "@ss_record")) {
+		rec_start();
+		return;
+	}
+	if (!strcmp(key, "@ss_forget")) {
+		rec_forget();
 		return;
 	}
 	const Setting* st = config_setting(key);
@@ -8087,6 +8184,8 @@ static enum GameExit game_run_inner(Config* c, const char* rom, bool fromLibrary
 	ROW(PG_SPEED, "fast_forward");
 	ROW(PG_SPEED, "save_on_quit");
 	ROW(PG_SPEED, "auto_load");
+	ROW(PG_MAP, "@ss_record");
+	ROW(PG_MAP, "@ss_forget");
 	ROW(PG_MAP, "map");
 	ROW(PG_MAP, "map_interval");
 #undef ROW

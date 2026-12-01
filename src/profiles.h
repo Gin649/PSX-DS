@@ -114,7 +114,14 @@ typedef struct MapProfile {
 	const char* title;
 	const char* listName; /* name in the game list instead of the file name */
 
-	MacroStep open[8]; /* button sequence that brings up the map */
+	/* A screen the player recorded in the pause menu (Second screen > Record
+	 * the map button, profiles.c's user profiles): `open` as pressed, then
+	 * recordedWait frames (as long as the player waited after the last
+	 * press), then the picture once it holds still; no probes. */
+	bool recorded;
+	int recordedWait;
+
+	MacroStep open[16]; /* button sequence that brings up the map */
 	/* Another sequence used instead when every openAltIf probe matches as
 	 * the capture starts (Super Mario Advance 4's World-e: on a level's
 	 * spot its info box takes no L; B twice, back to the map, first) */
@@ -821,6 +828,13 @@ typedef struct MapProfile {
 } MapProfile;
 
 const MapProfile* profile_find(const char* gameCode);
+
+/* Screens the player recorded (MapProfile.recorded): one file a game in
+ * dir (<state_dir>/screens/<disc ID>.txt), read by profile_find. */
+void profile_user_dir(const char* dir);
+bool profile_user_save(const char* gameCode, const MacroStep* steps, int n, int wait);
+bool profile_user_remove(const char* gameCode);
+bool profile_user_has(const char* gameCode);
 /* Applies p's romPatch list (all of it, or nothing if any part doesn't
  * match); true if there was one and it went in. */
 bool profile_patch_rom(const MapProfile* p, Emu* e);

@@ -7,6 +7,7 @@
 - Controls for a PlayStation pad: every button reaches the game by position (Circle right, Cross bottom, Triangle top, Square left, L1/R1, L2/R2, L3/R3), each one remappable in Settings > Controls.
 - A DualShock with both analog sticks (Settings > Controls > Controller): analog on from the start, or switched with L1 + R1 + L3 + R3 for games that don't like it, or the first digital pad.
 - Menus: Cross selects and Circle goes back (Confirm button: Circle, for the Japanese way). Button prompts and menu text show PlayStation buttons.
+- Any game's map or menu on the second screen: pause menu → Second screen → **Record the map or menu button**, press the buttons that open it, then open the pause menu again. Kept for that game in `PSX-DS/screens/<disc ID>.txt`, which can be shared.
 - PSX-DS reads each disc's ID (such as SLUS-00067) from .cue, .bin, .iso, .chd, .pbp and .m3u files, so settings, cheats and (soon) second screens can be per game.
 - Android only: the ROCKNIX, BananaOS and Linux ports are removed (the desktop build stays, for development).
 - The BIOS folder is chosen in Settings > Folders > Choose BIOS folder (it was the first game folder, or the settings file).

@@ -30,7 +30,10 @@ of GBA DS's name is gone.
   Games are added one at a time, by disc ID (`emu.gameCode`, such as
   SLUS-00067: `src/discid.c` reads SYSTEM.CNF's BOOT line from .cue/.bin/.iso,
   .chd (SwanStation's libchdr), .pbp and .m3u; `make test-discid`;
-  `psx-ds --supported GAME` prints it).
+  `psx-ds --supported GAME` prints it). Players record their own screens
+  (pause menu > Second screen > Record the map or menu button: game.c rec_*):
+  `screens/<ID>.txt` beside the state dir (PSX-DS/screens) (`open = frames:keys ...`, `wait = N`),
+  read by profile_find after the built-in table (MapProfile.recorded).
 - Keys: K_A right (Circle), K_B bottom (Cross), K_X top (Triangle), K_Y left
   (Square), L/R, L2/R2, L3/R3.
 
