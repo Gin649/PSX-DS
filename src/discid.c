@@ -298,6 +298,45 @@ static bool read_pbp(const char* path, char code[GAME_CODE_LEN]) {
 	return ok;
 }
 
+struct DiscReader {
+	Disc d;
+};
+
+DiscReader* disc_open(const char* path) {
+	DiscReader* r = calloc(1, sizeof(*r));
+	if (!r) return NULL;
+#ifndef PSXDS_NO_CHD
+	if (!strcasecmp(ext_of(path), "chd")) {
+		const chd_header* h;
+		if (chd_open(path, CHD_OPEN_READ, NULL, &r->d.chd) == CHDERR_NONE && (h = chd_get_header(r->d.chd)) && h->hunkbytes && h->unitbytes >= 2352) {
+			r->d.hunkBytes = h->hunkbytes, r->d.unitBytes = h->unitbytes, r->d.hunkNo = UINT32_MAX;
+			r->d.hunk = malloc(r->d.hunkBytes);
+			if (r->d.hunk && find_layout(&r->d)) return r;
+		}
+		disc_close(r);
+		return NULL;
+	}
+#endif
+	r->d.f = fopen(path, "rb");
+	if (r->d.f && find_layout(&r->d)) return r;
+	disc_close(r);
+	return NULL;
+}
+
+bool disc_read(DiscReader* r, unsigned lba, unsigned char out[2048]) {
+	return r && read_sector(&r->d, lba, out);
+}
+
+void disc_close(DiscReader* r) {
+	if (!r) return;
+	if (r->d.f) fclose(r->d.f);
+#ifndef PSXDS_NO_CHD
+	if (r->d.chd) chd_close(r->d.chd);
+	free(r->d.hunk);
+#endif
+	free(r);
+}
+
 bool discid_read(const char* path, char code[GAME_CODE_LEN]) {
 	const char* e = ext_of(path);
 	bool ok;

@@ -15,7 +15,7 @@ def iso(boot):
             + struct.pack("<H", 1) + struct.pack(">H", 1) + bytes([n]) + name
         if len(r) % 2: r += b"\0"
         return bytes([len(r)]) + r[1:]
-    root = rec(18, 2048, b"\0", 2) + rec(18, 2048, b"\1", 2) + rec(19, len(cnf), b"SYSTEM.CNF;1", 0)
+    root = rec(18, 2048, b"\0", 2) + rec(18, 2048, b"\1", 2) + rec(20, 2048, (boot + ";1").encode(), 0) + rec(19, len(cnf), b"SYSTEM.CNF;1", 0)
     pvd = bytearray(2048)
     pvd[0:6] = b"\x01CD001"
     pvd[156:156 + 34] = rec(18, 2048, b"\0", 2)
@@ -23,6 +23,7 @@ def iso(boot):
     secs[17] = b"\xffCD001" + bytes(2042)
     secs[18] = root.ljust(2048, b"\0")
     secs[19] = cnf.ljust(2048, b"\0")
+    secs.append(b"PS-X EXE".ljust(2048, b"\0"))  # sector 20: the boot executable (a header, no code)
     return secs
 
 def raw(secs):
@@ -65,5 +66,6 @@ open(os.path.join(out, "Game (Track 1).bin"), "wb").write(r)
 open(os.path.join(out, "game.cue"), "w").write('FILE "Game (Track 1).bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n')
 open(os.path.join(out, "multi.m3u"), "w").write("# discs\ngame.cue\ncooked.iso\n")
 chd(raw(iso("SLPS_017.01")), os.path.join(out, "game.chd"))
+chd(r, os.path.join(out, "same.chd"))  # (game.cue's disc as a CHD: RetroAchievements' hash must match)
 pbp("SCUS94163", os.path.join(out, "eboot.pbp"))
 open(os.path.join(out, "junk.bin"), "wb").write(bytes(100000))

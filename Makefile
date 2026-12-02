@@ -44,7 +44,7 @@ CHDR_LIBS  := $(CHDR_OUT)/libchdr-static.a $(CHDR_OUT)/deps/lzma-25.01/libchdr-l
 CHDR_INC   := -I$(CHDR_DIR)/include -Ideps/swanstation/dep/libretro-common/include
 # RetroAchievements: rcheevos (MIT), vendored in third_party/rcheevos
 RC_DIR     := third_party/rcheevos
-RC_SRC     := $(wildcard $(RC_DIR)/src/*.c $(RC_DIR)/src/rapi/*.c $(RC_DIR)/src/rcheevos/*.c) $(RC_DIR)/src/rhash/md5.c
+RC_SRC     := $(wildcard $(RC_DIR)/src/*.c $(RC_DIR)/src/rapi/*.c $(RC_DIR)/src/rcheevos/*.c $(RC_DIR)/src/rhash/*.c)
 RC_OBJ     := $(patsubst $(RC_DIR)/src/%.c,$(OUT)/rcheevos/%.o,$(RC_SRC))
 # WebP logos: libwebp's decoder (BSD), vendored in third_party/libwebp
 WEBP_DIR   := third_party/libwebp
@@ -70,7 +70,7 @@ $(CHDR_LIBS) &:
 
 $(OUT)/rcheevos/%.o: $(RC_DIR)/src/%.c $(wildcard $(RC_DIR)/include/*.h)
 	@mkdir -p $(dir $@)
-	$(CC) $(OPTFLAGS) -std=gnu11 -I$(RC_DIR)/include -c $< -o $@
+	$(CC) $(OPTFLAGS) -std=gnu11 -DRC_HASH_NO_ENCRYPTED -I$(RC_DIR)/include -c $< -o $@
 
 $(OUT)/libwebp/%.o: $(WEBP_DIR)/src/%.c
 	@mkdir -p $(dir $@)

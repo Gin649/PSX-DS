@@ -54,6 +54,10 @@ of GBA DS's name is gone.
   PSX-DS/screens on the Thor), embedded by tools/embed_screens.py into src/screens_data.c
   (Makefile and build-android.sh run it); profile_user_open reads the creator's file, else
   the built-in one. The HUD file's `place = under|over` is the game's default placement.
+- RetroAchievements (src/ra.c, rcheevos v12.5.0 in third_party, with rhash's disc hashing):
+  rc_hash_generate_from_file(RC_CONSOLE_PLAYSTATION), CHDs through discid.c's disc_open
+  (a custom cdreader); memory 0x000000-0x1FFFFF main RAM. Hardcore: `ra_hardcore` blocks
+  game.c state_load and cheats.
 - Keys: K_A right (Circle), K_B bottom (Cross), K_X top (Triangle), K_Y left
   (Square), L/R, L2/R2, L3/R3.
 

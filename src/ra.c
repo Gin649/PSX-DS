@@ -10,6 +10,9 @@
 #include "rc_client.h"
 #include "rc_util.h"
 #include "rhash/md5.h"
+#include "rc_hash.h"
+#include "discid.h"
+#include "rc_consoles.h"
 
 #ifdef __ANDROID__
 #include "android.h"
@@ -615,6 +618,61 @@ static char raUser[128], raPass[256], sysToken[256], savedUser[128], savedToken[
 
 static void begin_load(void);
 
+/* ---- reading discs for the hash: rcheevos's own reader, but CHDs through
+ * discid.c's (libchdr) */
+typedef struct { DiscReader* ours; void* theirs; } CdTrack;
+static rc_hash_cdreader_t cdDefault;
+
+static void* cd_open(const char* path, uint32_t track, const rc_hash_iterator_t* it) {
+	CdTrack* t = calloc(1, sizeof(*t));
+	if (!t) return NULL;
+	const char* dot = strrchr(path, '.');
+	if (dot && !strcasecmp(dot, ".chd")) {
+		/* (a PS1 disc's data is its first track, from sector 0) */
+		if (track == RC_HASH_CDTRACK_FIRST_DATA || track == 1) t->ours = disc_open(path);
+	} else {
+		t->theirs = cdDefault.open_track_iterator(path, track, it);
+	}
+	if (!t->ours && !t->theirs) return free(t), NULL;
+	return t;
+}
+
+static size_t cd_read(void* h, uint32_t sector, void* buf, size_t n) {
+	CdTrack* t = h;
+	if (t->theirs) return cdDefault.read_sector(t->theirs, sector, buf, n);
+	size_t got = 0;
+	uint8_t s[2048];
+	while (got < n && disc_read(t->ours, sector++, s)) {
+		size_t k = SDL_min(n - got, (size_t) 2048);
+		memcpy((uint8_t*) buf + got, s, k);
+		got += k;
+	}
+	return got;
+}
+
+static void cd_close(void* h) {
+	CdTrack* t = h;
+	if (t->theirs) cdDefault.close_track(t->theirs);
+	disc_close(t->ours);
+	free(t);
+}
+
+static uint32_t cd_first(void* h) {
+	CdTrack* t = h;
+	return t->theirs ? cdDefault.first_track_sector(t->theirs) : 0;
+}
+
+static void cd_init(void) {
+	static bool done;
+	if (done) return;
+	done = true;
+	rc_hash_get_default_cdreader(&cdDefault);
+	rc_hash_cdreader_t r = { NULL, cd_read, cd_close, cd_first, cd_open };
+	rc_hash_init_custom_cdreader(&r);
+}
+
+/* RetroAchievements' PS1 addresses: 0x000000-0x1FFFFF the 2 MB of main RAM,
+ * 0x200000-0x2003FF the scratchpad (not reachable through libretro: reads 0) */
 static uint32_t read_memory(uint32_t addr, uint8_t* buf, uint32_t n, rc_client_t* c) {
 	(void) c;
 	if (!emu) return 0;
@@ -623,15 +681,14 @@ static uint32_t read_memory(uint32_t addr, uint8_t* buf, uint32_t n, rc_client_t
 		uint32_t a = addr + got;
 		int region;
 		uint32_t off, end;
-		if (a < 0x8000) region = 3, off = a, end = 0x8000;
-		else if (a < 0x48000) region = 2, off = a - 0x8000, end = 0x48000;
-		else if (a < 0x58000) region = 0xE, off = a - 0x48000, end = 0x58000;
+		if (a < 0x200000) region = 0, off = a, end = 0x200000;
+		else if (a < 0x200400) region = -1, off = 0, end = 0x200400;
 		else break;
-		size_t size;
-		uint8_t* mem = emu_memory(emu, region, &size);
+		size_t size = 0;
+		uint8_t* mem = region < 0 ? NULL : emu_memory(emu, region, &size);
 		uint32_t chunk = SDL_min(n - got, end - a);
 		if (!mem || off >= size) {
-			memset(buf + got, 0, chunk); /* no save RAM (yet): reads as 0 */
+			memset(buf + got, 0, chunk);
 		} else {
 			uint32_t avail = (uint32_t) SDL_min((size_t) chunk, size - off);
 			memcpy(buf + got, mem + off, avail);
@@ -889,7 +946,7 @@ static bool client_setup(void) {
 	if (!client) return false;
 	rc_client_enable_logging(client, getenv("PSXDS_DEBUG") ? RC_CLIENT_LOG_LEVEL_VERBOSE : RC_CLIENT_LOG_LEVEL_WARN, log_message);
 	rc_client_set_event_handler(client, on_event);
-	rc_client_set_hardcore_enabled(client, 0); /* casual only, for now */
+	rc_client_set_hardcore_enabled(client, 0); /* (set again for each game: ra_game_start) */
 	if (cfg->raHost[0]) rc_client_set_host(client, cfg->raHost);
 	char clause[64] = "";
 	rc_client_get_user_agent_clause(client, clause, sizeof(clause));
@@ -1012,21 +1069,17 @@ void ra_game_start(Emu* e, const char* romPath) {
 	pendingProgress[0] = 0;
 	nPopups = 0;
 	snprintf(listStatus, sizeof(listStatus), tr("Loading the achievements..."));
-	/* the RetroAchievements hash of a PS1 game: MD5 of the whole ROM */
-	size_t size = 0;
-	uint8_t* rom = emu_rom_read_all(romPath, &size);
+	/* the RetroAchievements hash of a PS1 game: rcheevos's own (the boot
+	 * executable's name and contents, from the disc: .cue/.bin, .iso, .chd
+	 * through disc_open, .m3u's first disc) */
 	gameHash[0] = 0;
-	if (rom) {
-		md5_state_t st;
-		md5_byte_t digest[16];
-		md5_init(&st);
-		for (size_t off = 0; off < size; off += 1 << 20) {
-			md5_append(&st, rom + off, (int) SDL_min((size_t) 1 << 20, size - off));
-		}
-		md5_finish(&st, digest);
-		rc_format_md5(gameHash, digest);
-		free(rom);
-		fprintf(stderr, "ra: game hash %s\n", gameHash);
+	rc_client_set_hardcore_enabled(client, cfg && cfg->raHardcore);
+	cd_init();
+	if (rc_hash_generate_from_file(gameHash, RC_CONSOLE_PLAYSTATION, romPath)) fprintf(stderr, "ra: game hash %s\n", gameHash);
+	else {
+		gameHash[0] = 0;
+		fprintf(stderr, "ra: no hash for %s (a .pbp or a disc PSX-DS can't read): no achievements\n", romPath);
+		snprintf(listStatus, sizeof(listStatus), "%s", tr("No achievements for this file: RetroAchievements needs a .cue/.bin, .chd, .iso or .m3u"));
 	}
 	if (loginState == LOGIN_OK) begin_load();
 	else if (loginState == LOGIN_FAILED && !loginRejected) start_login();
@@ -1119,6 +1172,10 @@ static rc_client_achievement_list_t* achList;
 static ListRow* rows;
 static int nRows;
 static int listScroll, listViewH = 1;
+
+bool ra_hardcore(void) {
+	return client && gameWanted && rc_client_get_hardcore_enabled(client);
+}
 
 bool ra_enabled(void) {
 	return client != NULL;

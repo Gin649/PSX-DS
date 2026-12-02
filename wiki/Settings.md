@@ -10,6 +10,7 @@ Every setting can also be written in `PSX-DS/psx-ds.cfg` as a `key = value` line
 |---|---|
 | Games shown (`game_list`) | **All games**, **Recent** (the games you've played, newest first) or **Second screen** (only games with second-screen support). The button at the top of the game list switches too. |
 | Game names (`name_tags`) | Shows or hides tags in file names, like (USA) or (En,Fr,De). |
+| Achievements: hardcore (`ra_hardcore`) | RetroAchievements' hardcore mode: no loading save states, no cheats. |
 | Save on quit (`save_on_quit`) | Closing a game saves where you are. |
 | Auto-load (`auto_load`) | Starting a game picks up where you closed it. |
 | Custom logos (`custom_logos`) | Your own logo images (in `PSX-DS/logos/`) on the second screen. |

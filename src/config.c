@@ -229,6 +229,7 @@ static bool set_option(Config* c, const char* key, const char* val) {
 		return true;
 	}
 	BOOL("save_on_quit", autoSave)
+	BOOL("ra_hardcore", raHardcore)
 	BOOL("auto_load", autoLoad)
 	BOOL("quick_bar_pinned", barPinned)
 	BOOL("quick_bar_hint", barHint)
@@ -477,6 +478,7 @@ static const Setting settingsTable[] = {
 	{ "language", "Language", SF_STR, OFFB(language), ARR(chLanguage), 0, 0, 0, NULL, "Automatic follows the system. Text that isn't translated yet stays in English." },
 	{ "game_list", "Games shown", SF_INT, OFFB(listMode), ARR(chShown), 0, 0, 0, NULL, "Every game, the ones played lately (newest first), or the ones with a second screen. Games without one play on one screen." },
 	{ "name_tags", "Game names", SF_BOOL, OFFB(nameTags), ARR(chTags), 0, 0, 0, NULL, "Tags in a game's file name, like (USA) or (En,Fr,De)." },
+	{ "ra_hardcore", "Achievements: hardcore", SF_BOOL, OFFB(raHardcore), ARR(chOnOff), 0, 0, 0, NULL, "RetroAchievements' hardcore mode: unlocks count as hardcore, and save states can't be loaded and cheats are off while you play." },
 	{ "save_on_quit", "Save on quit", SF_BOOL, OFFB(autoSave), ARR(chOnOff), 0, 0, 0, NULL, "Closing a game saves where you are." },
 	{ "auto_load", "Auto-load", SF_BOOL, OFFB(autoLoad), ARR(chOnOff), 0, 0, 0, NULL, "Starting a game picks up where you closed it." },
 	{ "custom_logos", "Custom logos", SF_INT, OFFB(customLogos), ARR(chLogos), 0, 0, 0, NULL, "Your own and scraped logos on the second screen." },

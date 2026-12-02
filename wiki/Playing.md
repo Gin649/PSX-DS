@@ -89,7 +89,9 @@ Put RetroArch `.cht` files in `PSX-DS/cheats/`, named like the game (`Castlevani
 
 ## RetroAchievements
 
-Sign in under the game list's **Settings**. Achievements unlock in casual mode, with pop-ups on the second screen.
+Sign in under the game list's **Settings** (RetroAchievements: Sign In). PSX-DS finds a game's achievements from its disc, as RetroArch does, for `.cue`/`.bin`, `.chd`, `.iso` and `.m3u` files (not `.pbp`). Unlocks pop up on the second screen; the pause menu lists them.
+
+**Achievements: hardcore** (Settings → Games) plays in RetroAchievements' hardcore mode: save states can't be loaded (memory-card saves still work) and cheats are off while you play.
 
 ## Bug reports
 

@@ -24,8 +24,10 @@ add_subdirectory("${PSXDS_SDL_SRC}" SDL)
 
 # --- rcheevos (RetroAchievements, MIT), vendored; the same files as the Makefile's RC_SRC ---
 set(RC "${PSXDS_ROOT}/third_party/rcheevos")
-file(GLOB RC_SRC "${RC}/src/*.c" "${RC}/src/rapi/*.c" "${RC}/src/rcheevos/*.c")
-add_library(rcheevos STATIC ${RC_SRC} "${RC}/src/rhash/md5.c")
+file(GLOB RC_SRC "${RC}/src/*.c" "${RC}/src/rapi/*.c" "${RC}/src/rcheevos/*.c" "${RC}/src/rhash/*.c")
+add_library(rcheevos STATIC ${RC_SRC})
+# (PS1 game hashes: discs; not the encrypted 3DS ones)
+target_compile_definitions(rcheevos PRIVATE RC_HASH_NO_ENCRYPTED)
 set_target_properties(rcheevos PROPERTIES C_STANDARD 11 C_EXTENSIONS ON)
 target_include_directories(rcheevos PUBLIC "${RC}/include" PRIVATE "${RC}/src")
 

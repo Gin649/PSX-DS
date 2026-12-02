@@ -1496,6 +1496,10 @@ static void open_cheats(void) {
 static void toggle_cheat(int row) {
 	if (row < 0 || row >= nCheatRows || cheatRows[row] < 0) return;
 	Cheat* c = &cheats.items[cheatRows[row]];
+	if (ra_hardcore()) {
+		snprintf(menuNote, sizeof(menuNote), "%s", tr("Hardcore mode: cheats are off"));
+		return;
+	}
 	c->on = !c->on;
 	cheats_apply(&cheats, &emu);
 	cheats_save(&cheats);
@@ -6240,6 +6244,11 @@ static void state_rom_check(const char* path) {
 
 static StateFileKind stateLoadKind; /* (what the last state_load found: why it failed) */
 static bool state_load(const char* path) {
+	if (ra_hardcore()) {
+		fprintf(stderr, "load state: %s: not in RetroAchievements' hardcore mode\n", path);
+		ui_osd("%s", tr("Hardcore mode: save states can't be loaded"));
+		return false;
+	}
 	bool fromPsxds = false;
 	stateLoadKind = emu_state_file_kind(&emu, path, &fromPsxds);
 	bool ok = emu_state_load_file(&emu, path);
@@ -8671,7 +8680,7 @@ static enum GameExit game_run_inner(Config* c, const char* rom, bool fromLibrary
 		ra_game_start(&emu, rom);
 	}
 	cheats_load(&cheats, cfg, rom, emu.gameCode, gp.cheats);
-	if (cheats_on(&cheats)) cheats_apply(&cheats, &emu);
+	if (cheats_on(&cheats) && !ra_hardcore()) cheats_apply(&cheats, &emu);
 	cheatsOpen = false;
 	patchesOpen = false;
 	ovl_close_all();
